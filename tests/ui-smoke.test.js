@@ -318,3 +318,23 @@ test('鍛冶の計画: 順を選ぶボタンと、今の回りの進みが出る
   for (let i = 0; i < 3; i++) u.click({ act: 'plan-count', w: 'master', t: 'normal', d: '1' });
   assert.match(u.app.innerHTML, /2週で1回り/);
 });
+
+test('鍛冶の計画: 打っている途中に変えると「次の回りから」と、今すぐ替えるボタンが出る', () => {
+  const u = boot();
+  u.click({ act: 'tab', tab: 'smith' });
+  u.click({ act: 'plan-count', w: 'master', t: 'normal', d: '1' }); // 12。腕9を超える
+  u.click({ act: 'end' });
+  if (/data-act="choose"/.test(u.app.innerHTML)) u.click({ act: 'choose', i: '1' });
+  u.click({ act: 'end' });
+  if (/data-act="choose"/.test(u.app.innerHTML)) u.click({ act: 'choose', i: '1' });
+  u.click({ act: 'tab', tab: 'smith' });
+  assert.strictEqual(savedOf(u).turn, 3, 'お題が来た週は計画を見直せる');
+  assert.ok(savedOf(u).smithProg.master > 0, '打っている途中');
+  u.click({ act: 'plan-count', w: 'master', t: 'low', d: '1' });
+  assert.match(u.app.innerHTML, /次の回りから/);
+  assert.match(u.app.innerHTML, /data-act="plan-now" data-w="master"/);
+  u.click({ act: 'plan-now', w: 'master' });
+  assert.strictEqual(savedOf(u).smithNext.master, null);
+  assert.strictEqual(savedOf(u).smithProg.master, 0);
+  assert.deepStrictEqual(savedOf(u).smithPlan.master, { low: 4, normal: 3 });
+});

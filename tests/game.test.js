@@ -988,7 +988,7 @@ test('素材を選んで作れる', () => {
   assert.deepStrictEqual(r.items[0].mats, ['iron', 'wood']);
 });
 
-test('鍛冶の計画: 腕を超える計画は何週かで1回り。順を選べ、ほかの役割の間も進みは残り、組み替えると頭から', () => {
+test('鍛冶の計画: 腕を超える計画は何週かで1回り。順を選べ、ほかの役割の間も進みは残り、余った腕は次の回りへ', () => {
   const s = quiet(G.newGame(83));
   s.pool = [];
   const master = G.getWorker(s, 'master');
@@ -1010,15 +1010,40 @@ test('鍛冶の計画: 腕を超える計画は何週かで1回り。順を選�
   master.mood = 100;
   G.endTurn(s);
   assert.strictEqual(G.poolCount(s, 'normal'), 4, '戻ると続きから: 残りの普2');
-  assert.strictEqual(s.smithProg.master, 0, '1回り打ち終えたら頭から。余った腕は次の回りに回さない');
-  s.turn = 13; // 夏の初め
-  assert.strictEqual(G.setSmithOrder(s, 'master', 'high'), null);
-  assert.deepStrictEqual(G.planSeq(s, 'master').slice(0, 2), ['normal', 'normal'], '高い方から');
-  s.smithProg.master = 6;
+  assert.strictEqual(G.poolCount(s, 'low'), 6, '余った腕3は次の回りの頭(低3)へ(作者「ゲーマーのストレスになりそう」)');
+  assert.strictEqual(s.smithProg.master, 3);
+});
+
+test('鍛冶の計画: 打っている途中に変えると次の回りから。今すぐにすると作り途中は捨てる', () => {
+  const s = quiet(G.newGame(85));
+  s.pool = [];
+  const master = G.getWorker(s, 'master');
+  master.mood = 100;
   assert.strictEqual(G.setSmithPlan(s, 'master', { low: 3, normal: 4 }), null);
-  assert.strictEqual(s.smithProg.master, 6, '同じ計画なら進みはそのまま');
+  s.smithProg.master = 6;
+  s.turn = 13; // 夏の初め
+  // 作者「計画を変更する場合は次の作業から採用すると、作り途中は破棄して今すぐ新しい計画に取り掛かるが選べる方が良い」
   assert.strictEqual(G.setSmithPlan(s, 'master', { low: 6, normal: 3 }), null);
-  assert.strictEqual(s.smithProg.master, 0, '組み替えたら必ず頭から(作者)');
+  assert.deepStrictEqual(s.smithPlan.master, { low: 3, normal: 4 }, '今の回りはそのまま');
+  assert.deepStrictEqual(s.smithNext.master.alloc, { low: 6, normal: 3 }, '次の回りから');
+  assert.strictEqual(s.smithProg.master, 6);
+  assert.strictEqual(G.setSmithOrder(s, 'master', 'low'), null);
+  assert.strictEqual(s.smithNext.master.order, 'low', '順も次の回りから');
+  s.plans.master = { action: 'smith', until: 'cycle' };
+  s.plans.kuro = { action: 'rest', until: 'cycle' };
+  G.endTurn(s);
+  assert.deepStrictEqual(s.smithPlan.master, { low: 6, normal: 3 }, '回りの切れ目で入れ替わる');
+  assert.strictEqual(s.smithNext.master, null);
+  assert.strictEqual(s.smithProg.master, 0 + 9 - 9, '残り9で前の回りを打ち終え、新しい計画は頭から');
+  s.turn = 13;
+  s.smithProg.master = 5;
+  assert.strictEqual(G.setSmithPlan(s, 'master', { normal: 2 }), null);
+  assert.strictEqual(G.applyNextNow(s, 'master'), null);
+  assert.deepStrictEqual(s.smithPlan.master, { normal: 2 });
+  assert.strictEqual(s.smithProg.master, 0, '今すぐ替えると作り途中は捨てる');
+  assert.match(G.applyNextNow(s, 'master'), /ない/);
+  assert.strictEqual(G.setSmithPlan(s, 'master', { normal: 2 }), null);
+  assert.strictEqual(s.smithNext.master, null, '同じ計画なら何も変わらない');
 });
 
 test('鍛冶の計画: 最高(10)は1週で打ちきれなくても、続きを次の週に打てる', () => {

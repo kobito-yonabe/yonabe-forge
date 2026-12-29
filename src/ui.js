@@ -337,8 +337,9 @@
     tiers.forEach((t) => { h += '<th>' + t.name + '(' + t.cost + ')</th>'; });
     h += '<th>1回り/1週</th><th>順</th><th>今の回り</th></tr>';
     state.workers.forEach((w) => {
-      const a = state.smithPlan[w.id] || {};
-      h += '<tr><td>' + esc(w.name) + '</td>';
+      const dr = G.planDraft(state, w.id);
+      const a = dr.alloc;
+      h += '<tr><td>' + esc(w.name) + (state.smithNext[w.id] ? '<br><span class="muted">次の回りから</span>' : '') + '</td>';
       tiers.forEach((t) => {
         const open = G.tierOpen(state, t, w.id);
         const n = a[t.id] || 0;
@@ -349,18 +350,19 @@
       const used = G.planUsed(a);
       const cap = G.smithCap(state, w);
       h += '<td>' + used + '/' + cap + (used > cap ? '<br><span class="muted">' + Math.ceil(used / cap) + '週で1回り</span>' : '') + '</td>';
-      const ord = state.smithOrder[w.id] || 'high';
+      const ord = dr.order;
       const ordName = { high: '高い方から', low: '低い方から' };
       h += '<td>' + (edit ? ['high', 'low'].map((o) => '<button class="mini" data-act="plan-order" data-w="' + w.id + '" data-o="' + o + '"' + (ord === o ? ' disabled' : '') + '>' + ordName[o] + '</button>').join(' ') : ordName[ord]) + '</td>';
       const pr = G.smithProgress(state, w.id);
-      h += '<td>' + (pr.total ? pr.done + '/' + pr.total + (pr.tier ? '<br><span class="muted">次は' + G.tierDef(pr.tier).name + (pr.part ? '(' + pr.part + '/' + pr.cost + ')' : '') + '</span>' : '') : '—') + '</td></tr>';
+      h += '<td>' + (pr.total ? pr.done + '/' + pr.total + (pr.tier ? '<br><span class="muted">次は' + G.tierDef(pr.tier).name + (pr.part ? '(' + pr.part + '/' + pr.cost + ')' : '') + '</span>' : '') : '—') +
+        (state.smithNext[w.id] ? '<br><button class="mini" data-act="plan-now" data-w="' + w.id + '">今すぐ新しい計画に(作り途中' + pr.done + 'は捨てる)</button>' : '') + '</td></tr>';
     });
     h += '</table>';
     const sp = G.tierDef('special');
     if (G.tierOpen(state, sp)) {
       h += '<div class="row"><label class="chk"><input type="checkbox" data-act="joint"' + (state.smithPlan.joint ? ' checked' : '') + (edit ? '' : ' disabled') + '> 二人がかりで特別に専念する(2人とも鍛冶の時だけ。' + sp.cost + 'で特別1)</label></div>';
     }
-    h += '<p class="muted">高は領主の品(物納の剣・鎧、お題の品)にだけ使う。' + (G.lordWorkOpen(state) ? '' : 'いまは領主の品の話がない。') + '最高は工房主の腕' + G.tierDef('best').needSkill + '、特別はクロの腕' + sp.needSkill + 'で開いて、二人がかりで貯める(仮)。途中で調べものなどに切り替えても、今の回りの進みは残り、鍛冶に戻ると続きから。計画や順を組み替えると、進みは頭から(作者「計画を組み替えたら必ず頭から」)</p>';
+    h += '<p class="muted">高は領主の品(物納の剣・鎧、お題の品)にだけ使う。' + (G.lordWorkOpen(state) ? '' : 'いまは領主の品の話がない。') + '最高は工房主の腕' + G.tierDef('best').needSkill + '、特別はクロの腕' + sp.needSkill + 'で開いて、二人がかりで貯める(仮)。途中で調べものなどに切り替えても、今の回りの進みは残り、鍛冶に戻ると続きから。1回り打ち終えて余った腕は次の回りに回す。打っている途中に計画や順を変えると次の回りから。今すぐ替えると、作り途中は捨てて頭から</p>';
     return h + '</section>';
   }
   function renderPool() {
@@ -862,8 +864,11 @@
     } else if (act === 'plan-order') {
       flash = G.setSmithOrder(state, el.dataset.w, el.dataset.o) || '';
       save();
+    } else if (act === 'plan-now') {
+      flash = G.applyNextNow(state, el.dataset.w) || '新しい計画に替えた。作り途中は捨てた';
+      save();
     } else if (act === 'plan-count') {
-      const a = Object.assign({}, state.smithPlan[el.dataset.w] || {});
+      const a = Object.assign({}, G.planDraft(state, el.dataset.w).alloc);
       a[el.dataset.t] = Math.max(0, (a[el.dataset.t] || 0) + Number(el.dataset.d));
       flash = G.setSmithPlan(state, el.dataset.w, a) || '';
       save();

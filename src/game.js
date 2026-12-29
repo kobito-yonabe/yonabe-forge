@@ -55,6 +55,7 @@
       // 季節の作成計画(作者の例「工房主 低×9 普×2、クロ 低×3」)。1ターンに貯める段階ごとのポイント
       smithPlan: Object.assign(JSON.parse(JSON.stringify(D.SMITH.startPlan)), { joint: false }),
       smithOrder: { master: 'high', kuro: 'high' }, // 計画を高い方から打つか、低い方から打つか
+      smithNext: { master: null, kuro: null }, // 次の回りから使う計画 { alloc, order }。今の回りが終わったら入れ替わる
       smithProg: { master: 0, kuro: 0 }, // 計画1回りのうち、どこまで打ったか(ポイント)。ほかの役割の間も残る
       // 貯めたポイント { owner, tier, n, turn }。古いものから使う。始めから少しある(作者「開始時点で鍛治ポイントは10くらい」)
       pool: Object.keys(D.SMITH.startPool).reduce((a, o) => a.concat(Object.keys(D.SMITH.startPool[o]).map((t) => ({ owner: o, tier: t, n: D.SMITH.startPool[o][t], turn: 0 }))), []),
@@ -130,6 +131,7 @@
     if (!state.smithPlan) state.smithPlan = Object.assign(JSON.parse(JSON.stringify(D.SMITH.startPlan)), { joint: false });
     if (!state.smithOrder) state.smithOrder = { master: 'high', kuro: 'high' };
     if (!state.smithProg) state.smithProg = { master: 0, kuro: 0 };
+    if (!state.smithNext) state.smithNext = { master: null, kuro: null };
     if (!state.pool) state.pool = [];
     if (state.home === undefined) state.home = D.HOME.start;
     if (!state.lastSkills) state.lastSkills = { master: skillOf(getWorker(state, 'master')), kuro: skillOf(getWorker(state, 'kuro')) };
@@ -893,17 +895,39 @@
     }
     return { done, total, tier: null, part: 0, cost: 0 };
   }
-  // 計画を組み替えたら、進みは必ず頭から(作者「計画を組み替えたら必ず頭から」)
+  // 計画を変えた時は、作り途中があれば「次の回りから」にする。今すぐ替えたい時は applyNextNow(作り途中は捨てる)
+  // 作者「計画を変更する場合は次の作業から採用すると、作り途中は破棄して今すぐ新しい計画に取り掛かるが選べる方が良い」
   function samePlan(a, b) {
     const ka = Object.keys(a || {}).filter((k) => a[k]);
     const kb = Object.keys(b || {}).filter((k) => b[k]);
     return ka.length === kb.length && ka.every((k) => a[k] === b[k]);
   }
+  // 画面で直している計画(次の回りの計画があればそちら)
+  function planDraft(state, wid) {
+    const n = (state.smithNext || {})[wid];
+    return n ? { alloc: n.alloc, order: n.order } : { alloc: state.smithPlan[wid] || {}, order: state.smithOrder[wid] || 'high' };
+  }
+  function putPlan(state, wid, alloc, order) {
+    if (samePlan(state.smithPlan[wid], alloc) && state.smithOrder[wid] === order) { state.smithNext[wid] = null; return; }
+    if ((state.smithProg[wid] || 0) > 0) { state.smithNext[wid] = { alloc, order }; return; }
+    state.smithPlan[wid] = alloc;
+    state.smithOrder[wid] = order;
+    state.smithNext[wid] = null;
+  }
+  function applyNextNow(state, wid) {
+    const n = state.smithNext[wid];
+    if (!n) return '次の回りの計画はない';
+    state.smithPlan[wid] = n.alloc;
+    state.smithOrder[wid] = n.order;
+    state.smithNext[wid] = null;
+    state.smithProg[wid] = 0;
+    return null;
+  }
   function setSmithOrder(state, wid, order) {
     if (!planEditable(state)) return '計画を変えられるのは季節の初め' + (nextPlanTurn(state) ? '(' + nextPlanTurn(state) + 'ターン目)' : '');
     if (order !== 'high' && order !== 'low') return '順を選んで';
     if (!getWorker(state, wid)) return '人がいない';
-    if (state.smithOrder[wid] !== order) { state.smithOrder[wid] = order; state.smithProg[wid] = 0; }
+    putPlan(state, wid, planDraft(state, wid).alloc, order);
     return null;
   }
   function setSmithPlan(state, wid, alloc) {
@@ -922,8 +946,7 @@
       clean[id] = n;
     }
     if (planUsed(clean) > D.SMITH.planCap) return '計画の1回りは' + D.SMITH.planCap + 'ポイントまで';
-    if (!samePlan(state.smithPlan[wid], clean)) state.smithProg[wid] = 0;
-    state.smithPlan[wid] = clean;
+    putPlan(state, wid, clean, planDraft(state, wid).order);
     return null;
   }
   // 二人がかりで特別を貯める(作者「2人がかりで専念しないと特別は作れない」)
@@ -972,25 +995,37 @@
       return got.special || 0;
     }
     // 計画を順に打つ。1週で打てるのは腕の分(疲れていると減る)。途中で終わった段階は、次に鍛冶をした時に続きから。
-    // 1週で1回りを超えて打つことはない(余った腕は使わない)。1回り打ち終えたら、次の週は頭から
-    const total = planUsed(state.smithPlan[w.id]);
+    // 1回り打ち終えて腕が余ったら、余りは次の回りの頭に回す(無駄にしない。作者「ゲーマーのストレスになりそう」)。
+    // 1週に貯まる量は腕の分で決まるので、計画を小さくしても増えない。次の回りの計画があれば、回りの切れ目で入れ替わる
     const got = {};
-    let note = '';
-    if (total) {
+    let budget = budget0;
+    let rounds = 0;
+    let switched = false;
+    for (let guard = 0; budget > 0 && guard < 200; guard++) {
+      const total = planUsed(state.smithPlan[w.id]);
+      if (!total) break;
       const before = Math.min(state.smithProg[w.id] || 0, total);
-      const after = Math.min(total, before + budget0);
+      const after = Math.min(total, before + budget);
+      budget -= after - before;
       let cum = 0;
       planSeq(state, w.id).forEach((t) => {
         cum += tierDef(t).cost;
         if (cum > before && cum <= after) got[t] = (got[t] || 0) + 1;
       });
-      state.smithProg[w.id] = after >= total ? 0 : after;
+      if (after < total) { state.smithProg[w.id] = after; break; }
+      state.smithProg[w.id] = 0;
+      rounds++;
+      if (state.smithNext[w.id]) { applyNextNow(state, w.id); switched = true; }
+    }
+    const total = planUsed(state.smithPlan[w.id]);
+    let note = '';
+    if (total) {
       const pr = smithProgress(state, w.id);
-      note = after >= total ? '(計画を1回り打ち終えた)' : '(計画 ' + after + '/' + total + (pr.part ? '、' + tierDef(pr.tier).name + 'は ' + pr.part + '/' + pr.cost : '') + ')';
+      note = '(' + (rounds ? '計画を' + rounds + '回り打ち終えた' + (switched ? '。次の回りから新しい計画' : '') + '。' : '') + '今の回り ' + pr.done + '/' + pr.total + (pr.part ? '、' + tierDef(pr.tier).name + 'は ' + pr.part + '/' + pr.cost : '') + ')';
     }
     const lost = addPoints(state, w.id, got);
     const words = pointsWords(got);
-    addLog(state, 'work', (w.id === 'kuro' ? 'クロ: ……' : '工房主: ') + (!total ? '計画が空なので、鍛冶ポイントは貯まらなかった' : (words ? '鍛冶ポイント ' + words + ' を貯めた' : '打っている途中') + note) +
+    addLog(state, 'work', (w.id === 'kuro' ? 'クロ: ……' : '工房主: ') + (!total && !Object.keys(got).length ? '計画が空なので、鍛冶ポイントは貯まらなかった' : (words ? '鍛冶ポイント ' + words + ' を貯めた' : '打っている途中') + note) +
       (Object.keys(lost).length ? '。倉があふれて ' + pointsWords(lost) + ' が消えた(上限' + D.SMITH.poolCap + ')' : ''));
     return Object.keys(got).reduce((a, k) => a + got[k], 0);
   }
@@ -1916,7 +1951,7 @@
     takeMaterial, addLot, autoTown, setSetting, ROLE_UNTIL, setNext, planLabel,
     nameTraits, hiddenTraits, salaryOf, buyShopFurnace,
     checkUnlocks, isUnlocked, choiceDef, canChoose, resolveChoice,
-    tierDef, smithPoints, smithCap, autoBuyCost, tierOpen, planEditable, nextPlanTurn, planUsed, planSeq, smithProgress, setSmithOrder, setSmithPlan, setJoint, bothSmithing, poolValue, poolCount, pointsAvail, usableTiers, takePoints, makeOrderCheck, makeItems, makeForRequest, makeRecipe, requestOrder, lordWorkOpen, lordBase, rankOf, rankIndexOf, offerLocked, rewardOf, refreshOffers, acceptRequest, kuroPick, addTownRequest,
+    tierDef, smithPoints, smithCap, autoBuyCost, tierOpen, planEditable, nextPlanTurn, planUsed, planSeq, smithProgress, planDraft, applyNextNow, setSmithOrder, setSmithPlan, setJoint, bothSmithing, poolValue, poolCount, pointsAvail, usableTiers, takePoints, makeOrderCheck, makeItems, makeForRequest, makeRecipe, requestOrder, lordWorkOpen, lordBase, rankOf, rankIndexOf, offerLocked, rewardOf, refreshOffers, acceptRequest, kuroPick, addTownRequest,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.KoboGame = api;
