@@ -66,7 +66,7 @@ test('画面が描けて、28ターン目まで進んで終わりの画面が出
   }
   assert.match(u.app.innerHTML, /新しく:|夏が終わった/);
   assert.match(u.app.innerHTML, /夏が終わった/);
-  const saved = JSON.parse(u.store['kobo-game-proto-v4']);
+  const saved = JSON.parse(u.store['kobo-game-proto-v5']);
   assert.strictEqual(saved.over, true);
   assert.ok(saved.stats.made > 0);
 });
@@ -98,9 +98,9 @@ test('はじめからは2回押しで消える', () => {
   u.click({ act: 'tab', tab: 'manor' });
   u.click({ act: 'reset' });
   assert.match(u.app.innerHTML, /もう一度/);
-  assert.strictEqual(JSON.parse(u.store['kobo-game-proto-v4']).turn, 2);
+  assert.strictEqual(JSON.parse(u.store['kobo-game-proto-v5']).turn, 2);
   u.click({ act: 'reset' });
-  assert.strictEqual(JSON.parse(u.store['kobo-game-proto-v4']).turn, 1);
+  assert.strictEqual(JSON.parse(u.store['kobo-game-proto-v5']).turn, 1);
 });
 
 test('止めるボタンと次の仕事の予約: 止めて予約すると、名前の横に「次:」が出る', () => {
@@ -158,7 +158,7 @@ test('工房の様子: 複製の場面に合わせて、分裂・とんかん・
   assert.match(html, /ポン/);
 });
 
-function savedOf(u) { return JSON.parse(u.store['kobo-game-proto-v4']); }
+function savedOf(u) { return JSON.parse(u.store['kobo-game-proto-v5']); }
 
 test('工房のタブを開いたまま進めても、役割の進みは毎ターン0に戻らない', () => {
   const u = boot();

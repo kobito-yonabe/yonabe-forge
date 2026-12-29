@@ -17,7 +17,7 @@
   // ---- 始め方 ----
   function newGame(seed) {
     const s = {
-      version: 4, // 12/29 鍛冶ポイントを貯めて後で作る形に作り直した。前の保存は使わない
+      version: 5, // 12/30 1ターンを1週にした。前の保存(半月)は使わない
       rng: (seed === undefined ? Date.now() : seed) >>> 0,
       turn: 1,
       over: false,

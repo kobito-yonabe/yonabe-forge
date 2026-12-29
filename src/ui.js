@@ -4,7 +4,7 @@
   const D = window.KoboData;
   const G = window.KoboGame;
   const S = window.KoboStage;
-  const SAVE_KEY = 'kobo-game-proto-v4'; // 12/29 鍛冶ポイントで作り直した。前の保存は使わない
+  const SAVE_KEY = 'kobo-game-proto-v5'; // 12/30 1ターンを1週にした。前の保存は使わない
   const app = document.getElementById('app');
   let state = load() || G.newGame();
   let flash = '';
@@ -62,7 +62,7 @@
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return null;
       const s = JSON.parse(raw);
-      return s && s.version === 4 ? G.migrate(s) : null;
+      return s && s.version === 5 ? G.migrate(s) : null;
     } catch (e) { return null; }
   }
   function save() {
@@ -1016,7 +1016,7 @@
   }
 
   if (hot && hot.ready) {
-    hot.ready((d) => { if (d && d.version === 4 && !load()) state = d; render(); });
+    hot.ready((d) => { if (d && d.version === 5 && !load()) state = d; render(); });
   }
   render();
 })();
