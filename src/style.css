@@ -1,0 +1,162 @@
+/* 仮の画面: 四角と文字だけ(仕様書16章) */
+* { box-sizing: border-box; }
+body { margin: 0; font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", "Yu Gothic", Meiryo, system-ui, -apple-system, sans-serif; background: #f3efe6; color: #2b2620; font-size: 15px; line-height: 1.5; }
+#app { max-width: 1200px; margin: 0 auto; padding: 8px 8px 88px; }
+h1 { font-size: 18px; margin: 4px 0; }
+h2 { font-size: 15px; margin: 0 0 6px; border-bottom: 1px solid #cbbfa8; padding-bottom: 2px; }
+.top { position: sticky; top: 0; z-index: 5; background: #2b2620; color: #f3efe6; padding: 6px 10px; border-radius: 6px; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
+.top b { color: #ffd88a; }
+.grid { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 8px; }
+@media (min-width: 900px) { .grid { grid-template-columns: 1fr 1fr; } .wide { grid-column: 1 / -1; } }
+.box { background: #fffdf8; border: 1px solid #cbbfa8; border-radius: 6px; padding: 8px 10px; }
+.worker { border: 1px dashed #cbbfa8; border-radius: 6px; padding: 6px 8px; margin-bottom: 6px; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0; }
+select, button { font: inherit; padding: 6px 8px; border-radius: 5px; border: 1px solid #a89878; background: #fff; color: inherit; }
+button { cursor: pointer; background: #efe4cc; }
+button:disabled { opacity: .45; cursor: default; }
+button.main { background: #7a4b1e; color: #fff; border-color: #5a360f; }
+.chip { padding: 4px 8px; border-radius: 14px; border: 1px solid #a89878; background: #fff; font-size: 13px; }
+.chip.on { background: #7a4b1e; color: #fff; }
+.chip .n { font-weight: bold; margin-right: 3px; }
+.muted { color: #7b705f; font-size: 13px; }
+.warn { color: #a3361b; font-size: 13px; }
+.good { color: #2f6b2f; }
+.bad { color: #a3361b; }
+ul.items { list-style: none; padding: 0; margin: 0; }
+ul.items li { border-top: 1px solid #eee3cf; padding: 5px 0; }
+.q-low { color: #7b705f; } .q-normal { color: #2b2620; } .q-good { color: #1f5f8a; } .q-best { color: #a36b00; font-weight: bold; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+td, th { border: 1px solid #e0d4bd; padding: 2px 4px; text-align: center; }
+.log { max-height: 420px; overflow: auto; }
+.log p { margin: 3px 0; white-space: pre-wrap; }
+.log .report { background: #f6efe0; border-left: 3px solid #7a4b1e; padding: 4px 6px; font-family: ui-monospace, monospace; font-size: 13px; }
+.log .turnhead { font-weight: bold; margin-top: 8px; }
+.bar { position: fixed; left: 0; right: 0; bottom: 0; background: #fffdf8ee; border-top: 1px solid #cbbfa8; padding: 8px; display: flex; gap: 8px; justify-content: center; align-items: center; }
+.bar .main { font-size: 17px; padding: 10px 22px; }
+.end { background: #fff6dc; border: 2px solid #7a4b1e; }
+.result { margin-top: 8px; border-color: #7a4b1e; }
+.result .log { max-height: none; }
+details { margin-top: 6px; }
+summary { cursor: pointer; padding: 4px 0; }
+.tabs { display: flex; gap: 4px; margin-top: 8px; overflow-x: auto; }
+.tab { flex: 1 0 auto; border-radius: 6px 6px 0 0; border-bottom: none; background: #e4d8bf; min-height: 44px; }
+.tab.on { background: #fffdf8; font-weight: bold; }
+.badge { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 9px; background: #a3361b; color: #fff; font-size: 12px; }
+.tabs + .box { border-top-left-radius: 0; }
+.choice { margin-top: 8px; border: 2px solid #1f5f8a; background: #eef5fa; }
+.log .unlock { background: #fff2c9; border-left: 3px solid #a36b00; padding: 4px 6px; font-weight: bold; }
+.card { border: 1px solid #a89878; border-radius: 6px; padding: 6px 8px; margin: 6px 0; background: #fffaf0; }
+.card.made { border-color: #2f6b2f; background: #f2f8ef; }
+.card-t th { width: 5em; text-align: left; font-weight: normal; color: #7b705f; vertical-align: top; }
+.card-t td { text-align: left; }
+.log .info { background: #eef5fa; border-left: 3px solid #1f5f8a; padding: 4px 6px; }
+.hp { display: inline-block; width: 80px; height: 8px; background: #e4d8bf; border-radius: 4px; overflow: hidden; vertical-align: middle; }
+.hp span { display: block; height: 100%; background: #2f6b2f; }
+.log .role { color: #5a360f; font-weight: bold; }
+.chk { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; margin-right: 10px; }
+.chk input { width: 20px; height: 20px; }
+.fav { border: none; background: none; font-size: 20px; min-width: 32px; min-height: 32px; padding: 0; color: #a36b00; }
+.tags { flex-wrap: wrap; }
+.next { background: #efe3c4; border-radius: 10px; padding: 1px 8px; font-size: 13px; }
+.bar button[disabled] { opacity: .45; }
+/* 複製の場面: 仮の動き。本物の絵と動きは Muse・ComfyUI の絵が来てから */
+.log .copy { background: #f6ecd2; border-radius: 4px; padding: 2px 6px; animation: copy-pop .5s ease-out; }
+.log .copy::before { content: '✦ '; }
+@keyframes copy-pop { 0% { transform: scale(.85); opacity: .2; } 60% { transform: scale(1.06); opacity: 1; } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .log .copy { animation: none; } }
+
+/* ---- 工房の様子(仮の絵と動き)。本物の絵が来たら stage.js の figure() を差し替える ---- */
+.hp span { transition: width .6s ease-out; }
+.delta { font-size: 12px; margin-left: 3px; padding: 0 5px; border-radius: 8px; animation: delta-float 1.6s ease-out forwards; display: inline-block; }
+.delta.up { background: #2f6b2f; color: #fff; }
+.delta.down { background: #a3361b; color: #fff; }
+@keyframes delta-float { 0% { transform: translateY(6px); opacity: 0; } 20% { transform: translateY(0); opacity: 1; } 80% { opacity: 1; } 100% { transform: translateY(-6px); opacity: .55; } }
+.stage { display: flex; gap: 8px; margin-top: 8px; background: linear-gradient(#efe4cc, #e4d8bf 70%, #cbbfa8); border: 1px solid #a89878; border-radius: 6px; padding: 6px 8px; }
+.actor { flex: 1; min-width: 0; }
+.figs { position: relative; height: 104px; display: flex; align-items: flex-end; justify-content: center; }
+.fig { position: relative; z-index: 1; }
+.fig.master { width: 80px; height: 100px; }
+.fig.kuro { width: 68px; height: 85px; } /* 小人なので工房主より小さい */
+.clone { position: absolute; left: 50%; bottom: 0; animation: clone-pop 1.4s ease-out infinite; }
+.clone .fig.kuro { margin-left: -34px; }
+.clone .fig.master { margin-left: -40px; }
+.anvil { position: absolute; bottom: 0; left: calc(50% + 6px); width: 34px; height: 19px; z-index: 0; }
+/* まばたき・羽・お菓子 */
+.eye { transform-box: fill-box; transform-origin: 50% 50%; animation: blink 4.5s infinite; }
+@keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.1); } }
+.wing { transform-box: fill-box; }
+.wing.left { transform-origin: 100% 60%; }
+.wing.right { transform-origin: 0% 60%; }
+/* 羽は好きな仕事の時だけ動く(役割シート「好きなことでだけ羽が動く」) */
+.split .wing.left, .sparkle .wing.left, .wobble .wing.left { animation: flap-l .35s ease-in-out infinite; }
+.split .wing.right, .sparkle .wing.right, .wobble .wing.right { animation: flap-r .35s ease-in-out infinite; }
+@keyframes flap-l { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-14deg); } }
+@keyframes flap-r { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(14deg); } }
+.snack { display: none; }
+.snacking .snack { display: inline; transform-box: fill-box; transform-origin: 50% 50%; animation: nibble 1.6s ease-in-out infinite; }
+@keyframes nibble { 0%, 100% { transform: translate(0, 0); } 40% { transform: translate(3px, -3px) rotate(-10deg); } 55% { transform: translate(3px, -3px) rotate(-10deg) scale(.92); } }
+.snacking .fig { animation: breathe 2.4s ease-in-out infinite; }
+.sound { position: absolute; top: 2px; left: 56%; font-weight: bold; color: #7a4b1e; font-size: 14px; animation: sound-pop 1s ease-out infinite; }
+.who { text-align: center; font-size: 14px; }
+.work { display: inline-block; flex: 1; height: 8px; background: #fffdf8; border-radius: 4px; overflow: hidden; border: 1px solid #cbbfa8; }
+.work span { display: block; height: 100%; background: #a36b00; }
+.work .fill { width: 0; animation-name: work-fill; animation-timing-function: linear; animation-fill-mode: forwards; }
+@keyframes work-fill { to { width: 100%; } }
+.arm { transform-box: fill-box; transform-origin: 50% 0%; }
+.hammer .arm { animation: hammer .7s ease-in infinite; }
+.hammer.fast .arm { animation-duration: .35s; }
+@keyframes hammer { 0%, 100% { transform: rotate(-60deg); } 45% { transform: rotate(10deg); } 55% { transform: rotate(0deg); } }
+.sleep .fig { animation: breathe 2.4s ease-in-out infinite; opacity: .85; }
+@keyframes breathe { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(2px) rotate(-6deg); } }
+.walk .fig { animation: walk 1.2s ease-in-out infinite; }
+@keyframes walk { 0%, 100% { transform: translateX(-10px); } 50% { transform: translateX(10px) translateY(-3px); } }
+.read .fig { animation: nod 1.8s ease-in-out infinite; }
+@keyframes nod { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(4deg); } }
+.wobble .fig { animation: wobble .9s ease-in-out infinite; }
+@keyframes wobble { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+.split .fig { animation: split-left 1.4s ease-out infinite; }
+@keyframes split-left { 0% { transform: translateX(0); } 30%, 80% { transform: translateX(-18px); } 100% { transform: translateX(0); } }
+@keyframes clone-pop { 0% { transform: translateX(0) scale(.3); opacity: 0; } 30%, 80% { transform: translateX(18px) scale(1); opacity: 1; } 100% { transform: translateX(0) scale(.6); opacity: 0; } }
+.sparkle .fig { animation: sparkle 1.4s ease-in-out infinite; }
+@keyframes sparkle { 0%, 100% { filter: none; } 50% { filter: brightness(1.4) drop-shadow(0 0 6px #ffd88a); } }
+@keyframes sound-pop { 0% { transform: scale(.6); opacity: 0; } 30% { transform: scale(1.1); opacity: 1; } 100% { transform: translateY(-8px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .stage *, .delta { animation: none !important; transition: none !important; }
+  .work .fill { width: 100%; }
+}
+
+/* 依頼対応中の看板(クロが描いた仮の絵: 紐で下げた木の札)。押すと「工房を優先してよい？」 */
+.sign-wrap { position: relative; padding-top: 14px; margin: 2px 0 6px; }
+.sign-wrap::before, .sign-wrap::after { content: ''; position: absolute; top: 0; width: 2px; height: 16px; background: #6b4a2b; }
+.sign-wrap::before { left: 28px; transform: rotate(14deg); transform-origin: bottom; }
+.sign-wrap::after { left: 52px; transform: rotate(-14deg); transform-origin: bottom; }
+.sign { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 44px; padding: 6px 12px; border: 2px solid #6b4a2b; border-radius: 4px;
+  background: repeating-linear-gradient(0deg, #c89a5e 0 6px, #bf8f53 6px 12px); color: #2e1d0c; text-align: left; transform-origin: 40px -14px; }
+.sign b { font-size: 15px; letter-spacing: .1em; }
+.sign span { font-size: 13px; }
+.sign:hover, .sign:focus-visible { animation: sign-sway 1.2s ease-in-out; }
+@keyframes sign-sway { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(2.5deg); } 65% { transform: rotate(-2deg); } }
+@media (prefers-reduced-motion: reduce) { .sign:hover, .sign:focus-visible { animation: none; } }
+.locked button[disabled], .locked select[disabled], .locked input[disabled] { opacity: .5; }
+.locked .sign[disabled] { opacity: 1; }
+
+/* 非売品のチェックは品物の右に */
+ul.items li.item-row { display: flex; align-items: flex-start; gap: 8px; }
+.item-main { flex: 1; min-width: 0; }
+.nfs { margin-right: 0; flex: 0 0 auto; font-size: 13px; }
+/* 素材は横に並べて詰める */
+ul.items.mats { display: flex; flex-wrap: wrap; gap: 0 14px; }
+ul.items.mats li { border-top: none; }
+
+/* 鍛冶ポイントの割り振り(12/29) */
+table.lines { margin: 4px 0; }
+table.lines td, table.lines th { text-align: left; vertical-align: middle; }
+table.lines tr.sub td { border-top: none; padding-top: 0; }
+button.mini { padding: 2px 8px; min-width: 32px; min-height: 32px; }
+/* 依頼の掲示板 */
+.offer .badge, .worker .badge { margin-left: 0; }
+.locked-offer { opacity: .7; background: #f1ece2; }
+.lock { font-size: 13px; color: #5a360f; font-weight: bold; }
+/* クロのそわそわ(特別が近い時など) */
+.fidget { font-size: .85em; color: var(--accent, #a0522d); animation: fidget 1.2s ease-in-out infinite; }
+@keyframes fidget { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-1px); } 75% { transform: translateX(1px); } }

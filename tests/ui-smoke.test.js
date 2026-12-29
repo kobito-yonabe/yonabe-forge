@@ -1,0 +1,286 @@
+// 画面の素朴な確かめ: ブラウザが無くても、ui.js が描けて、ボタン操作で最後まで進むか。
+// 見た目は確かめていない(ブラウザでの確認は別)。
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+function boot() {
+  const handlers = {};
+  const timers = [];
+  const app = { innerHTML: '', addEventListener: (t, f) => { handlers[t] = f; }, querySelector: () => null };
+  const store = {};
+  const window = {
+    localStorage: { getItem: (k) => store[k] || null, setItem: (k, v) => { store[k] = v; } },
+    scrollTo: () => {},
+    setInterval: (f) => { timers.push(f); return timers.length; },
+    clearInterval: (id) => { timers[id - 1] = null; },
+  };
+  window.window = window;
+  window.document = { getElementById: () => app, querySelector: () => null };
+  const ctx = vm.createContext(window);
+  ['data.js', 'game.js', 'stage.js', 'ui.js'].forEach((f) => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8'), ctx, { filename: f }));
+  // チェックの欄は value に true/false を渡すと checked になる
+  const el = (data, tag = 'BUTTON', value) => ({ tagName: tag, dataset: data, value, checked: value === true, closest() { return this; } });
+  return {
+    app, store, ctx, timers,
+    click: (data) => handlers.click({ target: el(data) }),
+    clickInput: (data) => handlers.click({ target: el(data, 'INPUT') }),
+    change: (data, value) => handlers.change({ target: el(data, 'SELECT', value) }),
+    toggle: (key, open) => handlers.toggle({ target: { dataset: { key }, open } }),
+  };
+}
+
+test('画面が描けて、14ターン目まで進んで終わりの画面が出る', () => {
+  const u = boot();
+  assert.match(u.app.innerHTML, /冬が来るまでの工房/);
+  assert.match(u.app.innerHTML, /自動で進める/);
+  u.change({ act: 'action', w: 'kuro' }, 'random');
+  assert.match(u.app.innerHTML, /お楽しみ/);
+  u.change({ act: 'action', w: 'master' }, 'craft');
+  assert.doesNotMatch(u.app.innerHTML, /<option value="cloak"/, '外套は最初は作れない');
+  ['store', 'recipes', 'town', 'guild', 'manor', 'workshop'].forEach((t) => { u.click({ act: 'tab', tab: t }); assert.match(u.app.innerHTML, /class="tab on"/); });
+  u.click({ act: 'tab', tab: 'town' });
+  u.click({ act: 'buy', m: 'iron', n: '5' });
+  for (let i = 0; i < 14; i++) {
+    u.click({ act: 'end' });
+    if (i === 0) { assert.match(u.app.innerHTML, /行商人/); u.click({ act: 'choose', i: '0' }); }
+    if (i === 2) { u.click({ act: 'tab', tab: 'guild' }); u.click({ act: 'post', j: 'wood' }); u.click({ act: 'rumor' }); }
+    if (i === 3) {
+      u.click({ act: 'tab', tab: 'recipes' });
+      assert.match(u.app.innerHTML, /北の大地へ行く道具/);
+      assert.match(u.app.innerHTML, /分からない/);
+      u.click({ act: 'route', r: 'force' });
+      assert.match(u.app.innerHTML, /この行き方で調べている/);
+      u.click({ act: 'lib', s: 'designs' });
+      assert.match(u.app.innerHTML, /設計書/);
+      u.click({ act: 'lib', s: 'notes' });
+      assert.match(u.app.innerHTML, /集めた情報/);
+      u.click({ act: 'lib', s: 'recipes' });
+      u.click({ act: 'tab', tab: 'workshop' });
+      u.change({ act: 'action', w: 'master' }, 'research');
+      assert.match(u.app.innerHTML, /ちからわざ」の分を先に/);
+    }
+  }
+  assert.match(u.app.innerHTML, /新しく:|夏が終わった/);
+  assert.match(u.app.innerHTML, /夏が終わった/);
+  const saved = JSON.parse(u.store['kobo-game-proto-v4']);
+  assert.strictEqual(saved.over, true);
+  assert.ok(saved.stats.made > 0);
+});
+
+test('描き直しても、開いた畳みは開いたまま', () => {
+  const u = boot();
+  u.click({ act: 'tab', tab: 'town' });
+  u.toggle('store', true);
+  u.click({ act: 'buy', m: 'iron', n: '1' });
+  assert.match(u.app.innerHTML, /data-key="store" open/);
+  u.toggle('store', false);
+  u.click({ act: 'buy', m: 'iron', n: '1' });
+  assert.doesNotMatch(u.app.innerHTML, /data-key="store" open/);
+});
+
+test('自動で進める: 押せばターンが進み、選ぶ場面で止まる', () => {
+  const u = boot();
+  u.click({ act: 'play' });
+  assert.match(u.app.innerHTML, /止める/);
+  for (let i = 0; i < 5 && u.timers.some(Boolean); i++) u.timers.filter(Boolean).forEach((f) => f());
+  assert.match(u.app.innerHTML, /止まった: /);
+  assert.match(u.app.innerHTML, /行商人/, '2ターン目の選ぶ場面で止まる');
+  assert.ok(!u.timers.some(Boolean), 'タイマーは止まっている');
+});
+
+test('はじめからは2回押しで消える', () => {
+  const u = boot();
+  u.click({ act: 'end' });
+  u.click({ act: 'tab', tab: 'manor' });
+  u.click({ act: 'reset' });
+  assert.match(u.app.innerHTML, /もう一度/);
+  assert.strictEqual(JSON.parse(u.store['kobo-game-proto-v4']).turn, 2);
+  u.click({ act: 'reset' });
+  assert.strictEqual(JSON.parse(u.store['kobo-game-proto-v4']).turn, 1);
+});
+
+test('止めるボタンと次の仕事の予約: 止めて予約すると、名前の横に「次:」が出る', () => {
+  const u = boot();
+  assert.match(u.app.innerHTML, /data-act="pause" disabled/, '動いていない時の止めるは押せない');
+  u.click({ act: 'play' });
+  assert.match(u.app.innerHTML, /data-act="play" disabled/);
+  u.click({ act: 'pause' });
+  assert.match(u.app.innerHTML, /止めた。/);
+  assert.ok(!u.timers.some(Boolean), 'タイマーは止まっている');
+  u.change({ act: 'next-action', w: 'master' }, 'craft');
+  u.change({ act: 'next-base', w: 'master' }, 'pot');
+  assert.match(u.app.innerHTML, /次: 鍋を作る/);
+  assert.match(u.app.innerHTML, /今の仕事を片づけたら「鍋を作る」に入る/);
+  u.change({ act: 'next-action', w: 'master' }, '');
+  assert.doesNotMatch(u.app.innerHTML, /次: 鍋を作る/);
+});
+
+test('資料室のタブは、最初の設計書が手に入るまで出ない', () => {
+  const u = boot();
+  assert.doesNotMatch(u.app.innerHTML, /data-tab="recipes"/);
+  u.click({ act: 'tab', tab: 'recipes' });
+  assert.match(u.app.innerHTML, /<h2>工房<\/h2>/, '押しても工房のまま');
+  for (let i = 0; i < 3; i++) { u.click({ act: 'choose', i: '1' }); u.click({ act: 'end' }); }
+  assert.match(u.app.innerHTML, /data-tab="recipes"/);
+  assert.match(u.app.innerHTML, /資料室を作った/);
+});
+
+test('工房の様子: 仮の姿と、していることと、動く数字が出る', () => {
+  const u = boot();
+  assert.match(u.app.innerHTML, /class="stage"/);
+  assert.match(u.app.innerHTML, /鍛冶ポイントを貯めている/, '最初は2人とも鍛冶');
+  assert.match(u.app.innerHTML, /class="actor hammer"/, '鍛冶はとんかん');
+  u.click({ act: 'play' });
+  assert.match(u.app.innerHTML, /class="fill" style="animation-duration:1200ms"/, '自動の間は1ターンかけて進みが満ちる');
+  u.click({ act: 'pause' });
+  u.click({ act: 'end' });
+  assert.match(u.app.innerHTML, /data-count-from="\d+" data-count-to="\d+"/);
+  assert.match(u.app.innerHTML, /class="delta (up|down)"/, '銀貨や倉庫が変わると増減が出る');
+});
+
+test('工房の様子: 複製の場面に合わせて、分裂・とんかん・きらっと動く', () => {
+  const u = boot();
+  const S = u.ctx.KoboStage;
+  assert.strictEqual(S.motionOf({ action: 'copy' }, 0), 'split');
+  assert.strictEqual(S.motionOf({ action: 'copy' }, 1), 'hammer');
+  assert.strictEqual(S.motionOf({ action: 'copy' }, 3), 'sparkle');
+  assert.strictEqual(S.motionOf({ action: 'craft', resting: true }), 'sleep');
+  assert.strictEqual(S.motionOf({ action: 'rest' }, null, 'kuro'), 'snacking', '休む時のクロはお菓子');
+  assert.strictEqual(S.motionOf({ action: 'rest' }, null, 'master'), 'sleep');
+  const kuro = S.figure('kuro');
+  ['class="wing left"', 'class="eye"', 'class="snack"', 'class="arm"', '#2e8b85', '#8b3a2a'].forEach((k) => assert.ok(kuro.includes(k), 'クロの絵に ' + k));
+  const html = S.stageHtml({ workers: [{ id: 'kuro', name: 'クロ', mood: 50 }], plans: { kuro: { action: 'copy' } } }, u.ctx.KoboData, { auto: false, ms: 1000, copyScene: 0 });
+  assert.match(html, /class="clone"/, '分裂の時はクロが2人');
+  assert.match(html, /ポン/);
+});
+
+function savedOf(u) { return JSON.parse(u.store['kobo-game-proto-v4']); }
+
+test('工房のタブを開いたまま進めても、役割の進みは毎ターン0に戻らない', () => {
+  const u = boot();
+  u.change({ act: 'until', w: 'master' }, 'count3');
+  for (let i = 0; i < 3 && savedOf(u).turn < 4; i++) u.click({ act: 'end' });
+  assert.notStrictEqual(savedOf(u).plans.master.until, 'count3', '3つ作ったら役割が終わる');
+});
+
+test('調べものの止める条件は「分かるまで」。作る数は出ない', () => {
+  const u = boot();
+  for (let i = 0; i < 2; i++) u.click({ act: 'end' });
+  u.change({ act: 'action', w: 'master' }, 'research');
+  const sel = u.app.innerHTML.match(/data-act="until" data-w="master">(.*?)<\/select>/)[1];
+  assert.match(sel, /1つ分かるまで/);
+  assert.doesNotMatch(sel, /作るまで/, '調べものに作る数は出ない');
+  assert.match(u.app.innerHTML, /サイコロ/);
+  u.click({ act: 'end' });
+  assert.match(u.app.innerHTML, /調べている: /);
+  assert.match(u.app.innerHTML, /<b>\d+%<\/b> 分かった\(\d\/\d\)/, '何割分かったかが出る');
+  assert.match(u.app.innerHTML, /全部分かるまで\(分かったら休む\)/);
+});
+
+test('倉庫に「最近出ていった品」が出る', () => {
+  const u = boot();
+  u.click({ act: 'tab', tab: 'store' });
+  assert.match(u.app.innerHTML, /最近出ていった品/);
+  u.click({ act: 'end' });
+  for (let i = 0; i < 3; i++) u.click({ act: 'mk-count', d: '1' });
+  u.click({ act: 'make' }); // 低の鍋4つ
+  for (let i = 0; i < 3; i++) { u.click({ act: 'end' }); if (/data-act="choose"/.test(u.app.innerHTML)) u.click({ act: 'choose', i: '0' }); }
+  assert.match(u.app.innerHTML, / → /, '行き先が出る');
+});
+
+test('倉庫の品物の右に非売品のチェック。付けると売る欄から消える', () => {
+  const u = boot();
+  u.click({ act: 'end' });
+  u.click({ act: 'make' });
+  u.click({ act: 'tab', tab: 'store' });
+  const m = u.app.innerHTML.match(/data-act="nfs" data-ids="([\d,]+)"/);
+  assert.ok(m, '非売品のチェックがある');
+  u.change({ act: 'nfs', ids: m[1] }, true);
+  const ids = m[1].split(',').map(Number);
+  assert.ok(savedOf(u).items.filter((x) => ids.includes(x.id)).every((x) => x.notForSale));
+  u.click({ act: 'tab', tab: 'town' });
+  ids.forEach((id) => assert.doesNotMatch(u.app.innerHTML, new RegExp('data-act="sell" data-id="' + id + '"'), '売るボタンが出ない'));
+});
+
+test('倉庫に素材の数が出る', () => {
+  const u = boot();
+  u.click({ act: 'tab', tab: 'store' });
+  assert.match(u.app.innerHTML, /<h2>素材\(\d+\)<\/h2>/);
+  assert.match(u.app.innerHTML, /鉄 <b>2<\/b>/);
+});
+
+test('チェックの欄を押しても、click で描き直さない(change で扱う)', () => {
+  const u = boot();
+  u.click({ act: 'tab', tab: 'store' });
+  const before = u.app.innerHTML;
+  u.clickInput({ act: 'nfs', ids: '1' }); // 本物では click が先に来る。ここで描き直すとチェックが戻る
+  assert.strictEqual(u.app.innerHTML, before);
+});
+
+test('自動で進めている間は、止める・速さ・タブのほかは効かない', () => {
+  const u = boot();
+  u.click({ act: 'tab', tab: 'town' });
+  u.click({ act: 'buy', m: 'iron', n: '1' }); // 保存を作る
+  u.click({ act: 'play' });
+  assert.match(u.app.innerHTML, /見るだけ/);
+  u.click({ act: 'tab', tab: 'town' });
+  assert.match(u.app.innerHTML, /class="tab on"[^>]*data-tab="town"/);
+  const before = savedOf(u).materials.iron;
+  u.click({ act: 'buy', m: 'iron', n: '1' });
+  u.change({ act: 'action', w: 'master' }, 'rest');
+  assert.strictEqual(savedOf(u).materials.iron, before, '買えない');
+  assert.notStrictEqual(savedOf(u).plans.master.action, 'rest', '役割も変わらない');
+  u.click({ act: 'pause' });
+  u.click({ act: 'buy', m: 'iron', n: '1' });
+  assert.strictEqual(savedOf(u).materials.iron, before + 1, '止めれば買える');
+});
+
+test('町の掲示板: 受ける依頼を選ぶ。鍵付きの依頼は受けられず、クロに任せるにもできる', () => {
+  const u = boot();
+  u.click({ act: 'tab', tab: 'town' });
+  assert.match(u.app.innerHTML, /<h2>掲示板<\/h2>/);
+  assert.match(u.app.innerHTML, /data-k="kuroPicks"/);
+  assert.match(u.app.innerHTML, /ランクから/, '上のランクの依頼が鍵付きで見える');
+  const id = u.app.innerHTML.match(/data-act="accept" data-r="([^"]+)"/)[1];
+  u.click({ act: 'accept', r: id });
+  assert.match(u.app.innerHTML, /受けた依頼\(1\/3\)/);
+  assert.strictEqual(savedOf(u).requests[0].id, id);
+  assert.match(u.app.innerHTML, /data-act="make-req"[^>]*disabled/, 'ポイントが貯まるまでは作れない');
+  u.click({ act: 'end' });
+  u.click({ act: 'tab', tab: 'town' });
+  const btn = u.app.innerHTML.match(/<button data-act="make-req" data-r="([^"]+)"( disabled)?>/);
+  if (btn && !btn[2]) { u.click({ act: 'make-req', r: btn[1] }); assert.ok(savedOf(u).stats.made > 0, '倉のポイントで作った'); }
+  u.change({ act: 'setting', k: 'kuroPicks' }, true);
+  assert.strictEqual(savedOf(u).settings.kuroPicks, true);
+});
+
+test('鍛冶の計画と、倉のポイントでまとめて作る', () => {
+  const u = boot();
+  assert.match(u.app.innerHTML, /今季の鍛冶の計画/);
+  assert.match(u.app.innerHTML, /倉の鍛冶ポイント 0\/60/);
+  u.click({ act: 'plan-count', w: 'master', t: 'normal', d: '-1' });
+  assert.deepStrictEqual(savedOf(u).smithPlan.master, { low: 9, normal: 1 });
+  u.click({ act: 'plan-count', w: 'master', t: 'normal', d: '1' });
+  assert.match(u.app.innerHTML, /data-act="make" disabled/, '倉が空なら作れない');
+  u.click({ act: 'end' }); // 低12・普2が貯まる
+  assert.match(u.app.innerHTML, /倉の鍛冶ポイント 18\/60/);
+  u.change({ act: 'mk-base' }, 'sword');
+  u.change({ act: 'mk-tier' }, 'normal');
+  u.click({ act: 'mk-count', d: '1' });
+  assert.match(u.app.innerHTML, /使う: 普2/);
+  u.click({ act: 'make' });
+  assert.strictEqual(savedOf(u).items.filter((x) => x.base === 'sword' && x.quality === 'normal').length, 2);
+  assert.match(u.app.innerHTML, /倉の鍛冶ポイント 12\/60/);
+  u.change({ act: 'mk-tier' }, 'low');
+  u.click({ act: 'mk-count', d: '1' });
+  u.click({ act: 'end' });
+  u.click({ act: 'end' });
+  u.click({ act: 'end' }); // 4ターン目: 計画は変えられない
+  assert.match(u.app.innerHTML, /季節の初めにだけ変えられる。次は7ターン目/);
+  assert.doesNotMatch(u.app.innerHTML, /data-act="plan-count"/);
+  u.change({ act: 'action', w: 'kuro' }, 'chores');
+  assert.match(u.app.innerHTML, /部屋を片づけて/);
+});
