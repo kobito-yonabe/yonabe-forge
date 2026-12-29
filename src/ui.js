@@ -295,7 +295,7 @@
       } else if (p.action === 'copy') {
         h += '<select data-act="lot" data-w="' + w.id + '">';
         lotGroups().forEach((g) => { h += '<option value="' + g.lot.id + '"' + (p.lotId === g.lot.id || g.ids.includes(p.lotId) ? ' selected' : '') + '>' + esc(g.name) + '(' + g.ids.length + ')</option>'; });
-        h += '</select></div><p class="muted">同じ個性の素材を1ターンに1つ増やす。お菓子代' + D.COPY_COST + '銀貨と体力を使う</p>';
+        h += '</select></div><p class="muted">同じ個性の素材を2週で1つ増やす。お菓子代' + D.COPY_COST + '銀貨と体力を使う</p>';
       } else {
         h += '</div>';
       }

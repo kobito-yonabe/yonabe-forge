@@ -94,7 +94,7 @@
     // 資料室は最初の設計書(鎧の型紙、またはお題の作り方)が手に入った時に
     { id: 'library', when: (s) => (s.unlockedIds || []).includes('armor') || s.quest.known.some((k) => k.startsWith('how:')), apply: (s) => { s.unlocked.library = true; } },
     { id: 'copy', when: (s) => skillOf(getWorker(s, 'kuro')) >= D.COPY_SKILL, apply: (s) => { s.unlocked.copy = true; } },
-    { id: 'merchant', when: (s) => s.turn >= 15, apply: (s) => { s.merchantUntil = s.turn + 5; } },
+    { id: 'merchant', when: (s) => s.turn >= 15, apply: (s) => { s.merchantUntil = s.turn + 4; } },
     { id: 'quest', when: (s) => s.turn >= D.QUEST.arrive, apply: (s) => { s.quest.active = true; s.planOpen = s.turn; addLog(s, 'event', D.QUEST.who + 'のお題「' + D.QUEST.title + '」: ' + D.QUEST.text + '。期日は' + D.QUEST.deadlineText); } },
   ];
 
@@ -1726,8 +1726,9 @@
       addLog(state, 'work', w.name + ': ' + (plan.reason ? plan.reason + '、' : '') + '休んだ' + (w.id === 'kuro' ? '。……お菓子、うまい' : ''));
     } else if (plan.action === 'gather') {
       // 腕が上がると多く拾える(12/29: 採取を「利益のために行く」選び方にする。勝手に買うより安い)
-      // 1週あたり。前の半月の量の半分(切り上げ)
-      const n = Math.ceil((randInt(state, 1, 2) + skillOf(w) + (seasonOf(state.turn).name === '夏' ? 1 : 0)) / 2);
+      // 1週あたり。前の半月の量の半分(端数は確率で1つ。一月で見ると前と同じ)
+      const half = (randInt(state, 1, 2) + skillOf(w) + (seasonOf(state.turn).name === '夏' ? 1 : 0)) / 2;
+      const n = Math.floor(half) + (rand(state) < half - Math.floor(half) ? 1 : 0);
       const names = [];
       for (let i = 0; i < n; i++) {
         const m = pick(state, ['wood', 'straw', 'stone']);
@@ -1746,7 +1747,10 @@
       if (!craftRecipe(state, w, plan.recipe)) res.fail = 'レシピの品が作れない';
       else res.done = true;
     } else if (plan.action === 'copy') {
-      if (!copyLot(state, w, plan.lotId)) res.fail = '複製ができない';
+      // 2週で1つ(前の半月で1つと同じ)
+      w.copyStep = (w.copyStep || 0) + 1;
+      if (w.copyStep < 2) addLog(state, 'work', 'クロ: ……複製の途中(1/2)');
+      else { w.copyStep = 0; if (!copyLot(state, w, plan.lotId)) res.fail = '複製ができない'; }
     } else if (plan.action === 'smith') {
       res.count = smithTurn(state, w);
     } else if (plan.action === 'chores') {

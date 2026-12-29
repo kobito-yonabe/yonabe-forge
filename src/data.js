@@ -28,7 +28,7 @@
     fur: ['packed', 'sturdy', 'drafty', 'hungry'],
     straw: ['warm', 'light', 'drafty', 'brittle'],
   };
-  const COPY_COST = 8; // クロの素材の複製に使うお菓子代(銀貨、仮。週にして半分)。やる気も使う
+  const COPY_COST = 15; // クロの素材の複製に使うお菓子代(銀貨、仮。1つにつき)。2週で1つ。やる気も使う
   const COPY_SKILL = 2; // 複製が解放されるクロの腕(仮)。作者「複製はクロのスキルが上がってからかな」
   // 複製の場面。毎回どれか1つ(作者「アイテムを持ってるクロがポンって分裂して2人とも同じの持ってる」「とんかん叩いてたら同じものができてる」)
   const COPY_SCENES = [
@@ -92,8 +92,8 @@
     { id: 'special', name: '特別', cost: 20, quality: 'special', joint: true, needSkill: 4 }, // 二人がかりで専念。クロの腕4から(仮)
   ];
   const SMITH = {
-    pointsPerSkill: 3, // 腕1 = 1ターンに3(工房主は腕3で9、クロは腕1で3)。作者「鍛治ポイントは腕✖3くらいが良さそう」(1ターンあたり)
-    kuroCap: 10, // クロは一人だと10が限度(作者)
+    pointsPerSkill: 1.5, // 腕1 = 1週に1.5(半月で腕×3。作者「鍛治ポイントは腕✖3くらいが良さそう」は半月の時の値。「一月単位で見るとあまり変わらないつもり」)
+    kuroCap: 5, // クロは一人だと半月で10が限度(作者)。1週で5
     tiredRate: 0.6, // 体力30未満の時に貯まる割合(仮)
     planCap: 60, // 計画1回りの上限(低1・普3…で数える。仮)。腕で1週に貯まる分を超えてもよく、何週かかけて1回り打つ
     poolCap: 60, // 倉に貯めておけるポイントの上限(低1・普3…で数える。仮)。あふれた分は消える
@@ -257,7 +257,7 @@
   const RESEARCH = {
     die: 6,
     flash: 3,
-    levels: { easy: { name: 'やさしい', need: 5 }, normal: { name: 'ふつう', need: 10 }, hard: { name: 'むずかしい', need: 14 } },
+    levels: { easy: { name: 'やさしい', need: 6 }, normal: { name: 'ふつう', need: 12 }, hard: { name: 'むずかしい', need: 16 } }, // 1週に貯まる量は半月と同じなので、要る量を倍に
   };
 
   // レシピ。tool は据えた炉に要る品質(null は要らない)

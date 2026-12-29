@@ -268,9 +268,9 @@ test('鍛冶のタブ: 計画と、倉のポイントでまとめて作る(素�
   u.click({ act: 'plan-count', w: 'master', t: 'normal', d: '-1' });
   assert.deepStrictEqual(savedOf(u).smithPlan.master, { low: 3, normal: 1 });
   u.click({ act: 'plan-count', w: 'master', t: 'normal', d: '1' });
-  u.click({ act: 'end' }); // 低6・普2が貯まる
+  u.click({ act: 'end' }); // 工房主4.5で普1と途中、クロ1.5で低1
   u.click({ act: 'tab', tab: 'smith' });
-  assert.match(u.app.innerHTML, /倉の鍛冶ポイント 22\/60/);
+  assert.match(u.app.innerHTML, /倉の鍛冶ポイント 14\/60/);
   u.change({ act: 'mk-base' }, 'sword');
   assert.match(u.app.innerHTML, /<option value="normal" selected>普/, '剣を選ぶと普になる');
   u.click({ act: 'mk-count', d: '1' });
@@ -280,7 +280,7 @@ test('鍛冶のタブ: 計画と、倉のポイントでまとめて作る(素�
   const swords = savedOf(u).items.filter((x) => x.base === 'sword' && x.quality === 'normal');
   assert.strictEqual(swords.length, 2);
   assert.ok(swords.every((x) => x.mats[0] === 'stone'), '選んだ素材で作った');
-  assert.match(u.app.innerHTML, /倉の鍛冶ポイント 16\/60/);
+  assert.match(u.app.innerHTML, /倉の鍛冶ポイント 8\/60/);
   u.click({ act: 'tab', tab: 'store' });
   assert.match(u.app.innerHTML, /\[普通 \d+\]/, '品質の数が出る');
   u.click({ act: 'tab', tab: 'smith' });
