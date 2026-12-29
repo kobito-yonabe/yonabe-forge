@@ -11,7 +11,7 @@ function spendForLord(s) {
   if (!s.unlocked.lord || s.lord.done || s.lord.failed) return;
   Object.keys(D.LORD_ORDER.needs).forEach((b) => {
     if (!s.unlocked.bases.includes(b)) return;
-    const have = s.items.filter((x) => x.base === b && G.lordEligible(x) && G.autoUsable(s, x)).length;
+    const have = s.items.filter((x) => x.base === b && G.lordEligible(x) && G.autoUsable(s, x, 'lord')).length;
     const need = D.LORD_ORDER.needs[b] - s.lord.delivered[b] - have;
     const n = Math.min(need, G.poolCount(s, 'normal'));
     if (n > 0) G.makeItems(s, { base: b, tier: 'normal', count: n });

@@ -51,7 +51,7 @@
     if (manual) window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  const TABS = [['workshop', '工房'], ['store', '倉庫'], ['recipes', '資料室'], ['town', '町'], ['guild', 'ギルド'], ['manor', '領主の館']];
+  const TABS = [['workshop', '工房'], ['smith', '鍛冶'], ['store', '倉庫'], ['recipes', '資料室'], ['town', '町'], ['guild', 'ギルド'], ['manor', '領主の館']];
 
   function load() {
     try {
@@ -156,6 +156,7 @@
     h += '</nav><section class="box' + (auto ? ' locked' : '') + '">';
     if (auto) h += '<p class="muted">自動で進めている間は見るだけ。変える時は「⏸ 止める」</p>';
     if (tab === 'workshop') h += renderWorkshop();
+    else if (tab === 'smith') h += renderSmith();
     else if (tab === 'town') h += renderTown();
     else if (tab === 'guild') h += renderGuild();
     else if (tab === 'recipes') h += renderLibrary();
@@ -301,7 +302,6 @@
       h += renderNext(w);
       h += '</div>';
     });
-    h += renderPool() + renderMake() + renderPlan();
     const locked = Object.keys(D.BASES).filter((b) => !state.unlocked.bases.includes(b)).map((b) => D.BASES[b].name);
     if (locked.length) h += '<p class="muted">まだ作れない: ' + locked.join('・') + '</p>';
     h += '<p class="muted">役割は止める条件まで続く。据えた炉: ' + (state.furnace ? esc(state.furnace.name) + '(品質+' + G.furnaceBonus(state) + ')' : '古い炉') + '</p>';
@@ -317,7 +317,7 @@
     const pts = G.smithPoints(state, w);
     return '<p class="muted">' + (joint ? '二人がかりで特別に専念する(' + (state.specialCharge || 0) + '/' + G.tierDef('special').cost + ')' :
       '今季の計画: ' + (tierWords(a) || 'なし') + '(' + G.planUsed(a) + '/' + G.smithCap(state, w) + ')。毎ターン倉に貯まる') +
-      (pts < G.smithCap(state, w) ? '。<span class="warn">疲れていて、貯まるのは' + pts + 'まで</span>' : '') + '。作るのは下の「まとめて作る」で</p>';
+      (pts < G.smithCap(state, w) ? '。<span class="warn">疲れていて、貯まるのは' + pts + 'まで</span>' : '') + '。作るのは鍛冶のタブで</p>';
   }
   function renderPlan() {
     const edit = G.planEditable(state);
@@ -363,6 +363,27 @@
     return h + '</section>';
   }
   let mk = { base: 'pot', tier: 'low', count: 1, extra: 0, aim: 'auto' };
+  // 鍛冶のタブ(作者「鍛治は別タブの方が良さそう」)
+  function renderSmith() {
+    return '<h2>鍛冶</h2>' + renderPool() + renderMake() + renderQuestMake() + renderPlan();
+  }
+  // お題の品も鍛冶で作る(作者「こっそりの品…鍛治で作る対象として出てきませんでした」)
+  function renderQuestMake() {
+    const q = state.quest;
+    if (!q.active || q.done || q.failed) return '';
+    const t = G.tierDef(D.SMITH.recipeTier);
+    const ids = (q.route ? D.QUEST.routes[q.route].recipes : Object.keys(D.RECIPES));
+    let h = '<section class="box"><h3>お題の品(' + t.name + D.SMITH.recipeCost + 'で作る)</h3>';
+    ids.forEach((id) => {
+      const r = D.RECIPES[id];
+      if (q.made[id]) { h += '<p><b>' + esc(r.name) + '</b> <span class="good">できた</span></p>'; return; }
+      const lack = G.recipeMissing(state, id);
+      const have = G.pointsAvail(state, t.id, true);
+      if (have < D.SMITH.recipeCost) lack.push(t.name + 'のポイントが' + D.SMITH.recipeCost + 'つ要る(倉に' + have + ')');
+      h += '<div class="row"><b>' + esc(r.name) + '</b><button data-act="make-recipe" data-r="' + id + '"' + (lack.length ? ' disabled' : '') + '>作る</button>' + (lack.length ? '<span class="muted">' + esc(lack.join('、')) + '</span>' : '') + '</div>';
+    });
+    return h + '<p class="muted">作り方と素材は資料室のレシピ帳に。高のポイントは、お題の話が来たターンに計画へ入れられる</p></section>';
+  }
   function makeTiers() {
     return D.TIERS.filter((t) => G.poolCount(state, t.id) > 0 || t.id === 'low' || t.id === 'normal' || (t.lordOnly && G.lordBase(mk.base) && G.lordWorkOpen(state)));
   }
@@ -371,7 +392,7 @@
     if (!makeTiers().some((t) => t.id === mk.tier)) mk.tier = 'low';
     if (mk.aim !== 'auto' && mk.aim !== 'cheap' && (!state.unlocked.aim || !G.aimOptions(mk.base).includes(mk.aim))) mk.aim = 'auto';
     let h = '<section class="box"><h3>まとめて作る(ターンは使わない)</h3><div class="row">';
-    h += '<select data-act="mk-base">' + state.unlocked.bases.map((b) => '<option value="' + b + '"' + (mk.base === b ? ' selected' : '') + '>' + D.BASES[b].name + '</option>').join('') + '</select>';
+    h += '<select data-act="mk-base">' + state.unlocked.bases.map((b) => '<option value="' + b + '"' + (mk.base === b ? ' selected' : '') + '>' + D.BASES[b].name + '(難しさ ' + G.tierDef(D.BASES[b].level).name + ')</option>').join('') + '</select>';
     h += '<select data-act="mk-tier">' + makeTiers().map((t) => '<option value="' + t.id + '"' + (mk.tier === t.id ? ' selected' : '') + '>' + t.name + (t.lordOnly ? '(領主の品)' : '') + '</option>').join('') + '</select>';
     h += '<button class="mini" data-act="mk-count" data-d="-1"' + (mk.count <= 1 ? ' disabled' : '') + '>−</button> <b>' + mk.count + '</b>個 <button class="mini" data-act="mk-count" data-d="1">＋</button>';
     h += '<select data-act="mk-extra">';
@@ -379,6 +400,13 @@
     h += '</select>';
     if (state.unlocked.aim) h += '<select data-act="mk-aim">' + ['auto', 'cheap'].concat(G.aimOptions(mk.base)).map((a) => '<option value="' + a + '"' + (mk.aim === a ? ' selected' : '') + '>' + esc(aimName(a)) + '</option>').join('') + '</select>';
     h += '</div>';
+    // 素材を選ぶ(作者「通常の鍛治では素材を選べるようにしてほしい」)。選ばなければ狙いに合わせて決める
+    const mats = G.planMats(mk);
+    h += '<div class="row"><span class="muted">素材</span>';
+    D.BASES[mk.base].slots.forEach((opts, i) => {
+      h += '<select data-act="mk-mat" data-i="' + i + '">' + opts.map((m) => '<option value="' + (m || '') + '"' + (mats[i] === m ? ' selected' : '') + '>' + (m ? D.MATERIALS[m].name + '(' + (state.materials[m] || 0) + ')' : 'なし') + '</option>').join('') + '</select>';
+    });
+    h += (mk.mats ? '<button class="mini" data-act="mk-mat-auto">おまかせに戻す</button>' : '<span class="muted">おまかせ</span>') + '</div>';
     const chk = G.makeOrderCheck(state, mk);
     const t = G.tierDef(mk.tier);
     const use = chk.need ? t.name + (chk.need - Object.keys(chk.down || {}).reduce((a, k) => a + chk.down[k], 0)) : '';
@@ -654,20 +682,20 @@
     const seen = {};
     const groups = [];
     state.items.slice().reverse().forEach((x) => {
-      const k = x.name + '|' + x.quality + '|' + (x.random ? 1 : 0) + '|' + (x.notForSale ? 1 : 0) + '|' + (G.reservedFor(state, x) || '');
+      const k = x.name + '|' + x.quality + '|' + (x.score || '') + '|' + (x.random ? 1 : 0) + '|' + (x.notForSale ? 1 : 0) + '|' + (x.forLord ? 1 : 0) + '|' + (G.reservedFor(state, x) || '');
       if (seen[k]) { seen[k].n++; seen[k].ids.push(x.id); return; }
       seen[k] = { x, n: 1, ids: [x.id] };
       groups.push(seen[k]);
     });
     groups.forEach(({ x, n, ids }) => {
       const hidden = G.hiddenTraits(x);
-      const nfs = x.base === 'furnace' ? '' : '<label class="chk nfs"><input type="checkbox" data-act="nfs" data-ids="' + ids.join(',') + '"' + (x.notForSale ? ' checked' : '') + '> 非売品</label>';
+      const nfs = x.base === 'furnace' || x.forLord ? '' : '<label class="chk nfs"><input type="checkbox" data-act="nfs" data-ids="' + ids.join(',') + '"' + (x.notForSale ? ' checked' : '') + '> 非売品</label>';
       const rsv = G.reservedFor(state, x);
-      h += '<li class="item-row"><div class="item-main">' + (rsv ? '<span class="next">取り置き: ' + esc(G.requestDef(rsv).who) + '</span> ' : '') + '<span class="q-' + x.quality + '">[' + qName(x.quality) + ']</span> ' + esc(x.name) + (n > 1 ? ' <b>×' + n + '</b>' : '') +
+      h += '<li class="item-row"><div class="item-main">' + (rsv ? '<span class="next">取り置き: ' + esc(G.requestDef(rsv).who) + '</span> ' : '') + '<span class="q-' + x.quality + '">[' + qName(x.quality) + (x.score !== undefined ? ' ' + x.score : '') + ']</span> ' + esc(x.name) + (n > 1 ? ' <b>×' + n + '</b>' : '') +
         (hidden.length ? ' <span class="muted">ほかに' + hidden.map((t) => D.TRAITS[t].name).join('・') + '</span>' : '') +
         (x.notes && x.notes.length ? ' <span class="muted">※' + esc(x.notes.join('、')) + '</span>' : '');
-      if (selling && !x.notForSale) h += '<div class="row"><button data-act="sell" data-id="' + x.id + '"' + (state.soldThisTurn >= D.ECONOMY.sellLimit ? ' disabled' : '') + '>売る ' + G.sellPrice(state, x) + '</button></div>';
-      else if (!selling && x.base === 'furnace') h += '<div class="row"><button data-act="furnace" data-id="' + x.id + '">工房に据える</button></div>';
+      if (selling && !x.notForSale && !x.forLord) h += '<div class="row"><button data-act="sell" data-id="' + x.id + '"' + (state.soldThisTurn >= D.ECONOMY.sellLimit ? ' disabled' : '') + '>売る ' + G.sellPrice(state, x) + '</button></div>';
+      else if (!selling && x.base === 'furnace') h += '<div class="row"><button data-act="furnace" data-id="' + x.id + '">工房に据える</button><span class="muted">据えると品質+' + G.furnaceBonusOf(x) + '(今の炉は+' + G.furnaceBonus(state) + ')</span></div>';
       h += '</div>' + nfs + '</li>';
     });
     return h + '</ul>';
@@ -762,7 +790,7 @@
       if (lord.done) h += '<p class="good">果たした</p>';
       else if (lord.failed) h += '<p class="bad">揃わなかった</p>';
       else {
-        const ok = state.items.filter((x) => G.lordEligible(x) && G.autoUsable(state, x)).filter((x) => lord.delivered[x.base] < D.LORD_ORDER.needs[x.base]);
+        const ok = state.items.filter((x) => G.lordEligible(x) && G.autoUsable(state, x, 'lord')).filter((x) => lord.delivered[x.base] < D.LORD_ORDER.needs[x.base]);
         h += '<div class="row"><button data-act="lord"' + (ok.length ? '' : ' disabled') + '>倉庫から納める(' + ok.length + '点)</button></div>';
       }
       h += '</div>';
@@ -819,6 +847,8 @@
       a[el.dataset.t] = Math.max(0, (a[el.dataset.t] || 0) + Number(el.dataset.d));
       flash = G.setSmithPlan(state, el.dataset.w, a) || '';
       save();
+    } else if (act === 'mk-mat-auto') {
+      delete mk.mats;
     } else if (act === 'mk-count') {
       mk.count = Math.max(1, mk.count + Number(el.dataset.d));
     } else if (act === 'make') {
@@ -884,7 +914,7 @@
       flash = G.installFurnace(state, Number(el.dataset.id)) || '';
       save();
     } else if (act === 'lord') {
-      const r = G.deliverLord(state, state.items.filter((x) => G.lordEligible(x) && G.autoUsable(state, x)).map((x) => x.id));
+      const r = G.deliverLord(state, state.items.filter((x) => G.lordEligible(x) && G.autoUsable(state, x, 'lord')).map((x) => x.id));
       if (r.error) flash = r.error;
       save();
     } else if (act === 'req') {
@@ -926,10 +956,16 @@
     if (auto) { render(); return; }
     if (act === 'setting') { G.setSetting(state, el.dataset.k, el.checked); save(); render(); return; }
     if (act === 'joint') { flash = G.setJoint(state, el.checked) || ''; save(); render(); return; }
-    if (act === 'mk-base') { mk.base = el.value; mk.aim = 'auto'; render(); return; }
+    if (act === 'mk-base') {
+      mk.base = el.value; mk.aim = 'auto'; delete mk.mats;
+      const lv = D.BASES[mk.base].level;
+      if (makeTiers().some((t) => t.id === lv)) mk.tier = lv; // 難しさの段階を先に選ぶ
+      render(); return;
+    }
+    if (act === 'mk-mat') { mk.mats = G.planMats(mk); mk.mats[Number(el.dataset.i)] = el.value || null; render(); return; }
     if (act === 'mk-tier') { mk.tier = el.value; render(); return; }
     if (act === 'mk-extra') { mk.extra = Number(el.value); render(); return; }
-    if (act === 'mk-aim') { mk.aim = el.value; render(); return; }
+    if (act === 'mk-aim') { mk.aim = el.value; delete mk.mats; render(); return; }
     if (act === 'nfs') { flash = G.setNotForSale(state, el.dataset.ids.split(',').map(Number), el.checked) || ''; save(); render(); return; }
     if (!wid) return;
     if (act && act.startsWith('next-')) {

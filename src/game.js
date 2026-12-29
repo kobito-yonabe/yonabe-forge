@@ -53,8 +53,10 @@
         kuro: { action: 'smith', until: 'cycle' },
       },
       // 季節の作成計画(作者の例「工房主 低×9 普×2、クロ 低×3」)。1ターンに貯める段階ごとのポイント
-      smithPlan: { master: { low: 9, normal: 2 }, kuro: { low: 3 }, joint: false },
-      pool: [], // 貯めたポイント { owner, tier, n, turn }。古いものから使う
+      smithPlan: Object.assign(JSON.parse(JSON.stringify(D.SMITH.startPlan)), { joint: false }),
+      // 貯めたポイント { owner, tier, n, turn }。古いものから使う。始めから少しある(作者「開始時点で鍛治ポイントは10くらい」)
+      pool: Object.keys(D.SMITH.startPool).reduce((a, o) => a.concat(Object.keys(D.SMITH.startPool[o]).map((t) => ({ owner: o, tier: t, n: D.SMITH.startPool[o][t], turn: 0 }))), []),
+      lastSkills: null, // 腕が上がったか見るため
       specialCharge: 0, // 二人がかりで特別に向けて貯めている分
       home: D.HOME.start, // 部屋のきれいさ(家事)
       roleEnded: [],
@@ -70,6 +72,7 @@
     Object.keys(D.BASES).forEach((b) => { s.demand[b] = 1; });
     addLog(s, 'event', '領主の使い: 「北の封印のことは、いずれ話す。まずは腕を見せてもらおう」');
     refreshOffers(s);
+    s.lastSkills = { master: skillOf(getWorker(s, 'master')), kuro: skillOf(getWorker(s, 'kuro')) };
     return s;
   }
 
@@ -122,9 +125,10 @@
     if (!state.settings) state.settings = { autoDeliver: true, autoLord: true, autoSell: true, autoQuest: true };
     if (!state.nextPlans) state.nextPlans = { master: null, kuro: null };
     if (!state.offers) state.offers = [];
-    if (!state.smithPlan) state.smithPlan = { master: { low: 9, normal: 2 }, kuro: { low: 3 }, joint: false };
+    if (!state.smithPlan) state.smithPlan = Object.assign(JSON.parse(JSON.stringify(D.SMITH.startPlan)), { joint: false });
     if (!state.pool) state.pool = [];
     if (state.home === undefined) state.home = D.HOME.start;
+    if (!state.lastSkills) state.lastSkills = { master: skillOf(getWorker(state, 'master')), kuro: skillOf(getWorker(state, 'kuro')) };
     if (state.settings && state.settings.kuroPicks === undefined) state.settings.kuroPicks = false;
     if (state.stats && state.stats.requestsDone === undefined) state.stats.requestsDone = 0;
     if (!state.held) state.held = { master: null, kuro: null };
@@ -291,7 +295,9 @@
   function reservedFor(state, x) {
     return x.forRequest && state.requests.some((r) => r.id === x.forRequest) ? x.forRequest : null;
   }
+  // reqId に 'lord' を渡すと物納に使えるか。領主の品(高で作った品)は物納にだけ使う
   function autoUsable(state, x, reqId) {
+    if (x.forLord) return reqId === 'lord';
     if (x.notForSale) return false;
     const r = reservedFor(state, x);
     return !r || r === reqId;
@@ -344,7 +350,7 @@
       deliverQuest(state); notes.push('お題を領主に納めた');
     }
     if (st.autoLord && state.unlocked.lord && !state.lord.done && !state.lord.failed) {
-      const r = deliverLord(state, state.items.filter((x) => lordEligible(x) && autoUsable(state, x)).map((x) => x.id));
+      const r = deliverLord(state, state.items.filter((x) => lordEligible(x) && autoUsable(state, x, 'lord')).map((x) => x.id));
       if (!r.error) notes.push('騎士団に' + r.count + '点');
     }
     if (st.autoDeliver) {
@@ -579,10 +585,11 @@
   }
   function qualityIndex(id) { return D.QUALITIES.findIndex((q) => q.id === id); }
 
-  function furnaceBonus(state) {
-    if (!state.furnace) return 0;
-    const q = qualityIndex(state.furnace.quality);
-    return 4 + q * 4 + (state.furnace.traits.includes('flammable') ? 4 : 0);
+  function furnaceBonus(state) { return furnaceBonusOf(state.furnace); }
+  // 炉を据えた時の品質の足し(炉を替えるか決めるために、倉庫でも見せる)
+  function furnaceBonusOf(f) {
+    if (!f) return 0;
+    return 4 + qualityIndex(f.quality) * 4 + (f.traits.includes('flammable') ? 4 : 0);
   }
 
   function qualityScore(state, worker) {
@@ -668,6 +675,7 @@
       mats: mats.filter(Boolean),
       traits,
       quality: q.id,
+      score: Math.round(score),
       made: state.turn,
     };
     item.name = itemName(item);
@@ -1018,7 +1026,7 @@
         if (first || rand(state) < D.ECONOMY.improveChance) { if (improve(state, item, chk.mats)) state.firstImproveDone = true; }
       }
       if (line.forRequest) item.forRequest = line.forRequest;
-      if (tierDef(chk.tier).lordOnly) { item.notForSale = true; item.notes.push('領主の品'); }
+      if (tierDef(chk.tier).lordOnly) { item.forLord = true; item.notes.push('領主の品'); }
       state.items.push(item);
       made.push(item);
       state.stats.made++;
@@ -1051,14 +1059,20 @@
       const b = pick(state, D.BAD_TRAITS);
       if (!traits.includes(b)) traits.push(b);
     }
+    // 品質の数(作者「品質は数字で出してもらえると良い」)。段階の中で、腕・足したポイント・炉で上がる
+    const qi = qualityIndex(q.id);
+    const next = D.QUALITIES[qi + 1] && q.id !== 'special' ? D.QUALITIES[qi + 1].min - 1 : 999;
+    const floor = q.id === 'special' ? 100 : q.min;
+    const score = Math.min(next, floor + skillOf(w) * 2 + (line.extra || 0) * 4 + furnaceBonus(state) + randInt(state, 0, 8));
     const item = {
       id: state.nextItemId++,
       base: line.base,
       mats: mats.filter(Boolean),
       traits,
       quality: q.id,
+      score,
       made: state.turn,
-      bonus: Math.round(((line.extra || 0) * D.SMITH.extraBonus + skillOf(w) * D.SMITH.skillBonus) * 100) / 100,
+      bonus: Math.round(((line.extra || 0) * D.SMITH.extraBonus + skillOf(w) * D.SMITH.skillBonus + furnaceBonus(state) * 0.01) * 100) / 100,
     };
     item.name = itemName(item);
     item.notes = notes;
@@ -1103,6 +1117,19 @@
     const pts = takePoints(state, D.SMITH.recipeTier, cost, true);
     const w = getWorker(state, pts[0].owner === 'both' ? 'kuro' : pts[0].owner);
     return craftRecipe(state, w, id) ? null : '作れなかった';
+  }
+
+  // 腕が上がったら、そのターンは鍛冶の計画を見直せる(作者「うでがあがったら計画見直しできると嬉しい」)
+  function skillCheck(state) {
+    const now = {};
+    state.workers.forEach((w) => { now[w.id] = skillOf(w); });
+    const before = state.lastSkills;
+    state.lastSkills = now;
+    if (!before) return;
+    const up = state.workers.filter((w) => now[w.id] > (before[w.id] || 0));
+    if (!up.length) return;
+    state.planOpen = state.turn;
+    addLog(state, 'event', up.map((w) => w.name + 'の腕が' + now[w.id] + 'に上がった').join('、') + '。このターンは鍛冶の計画を見直せる');
   }
 
   // 特別が近づくとクロがそわそわ。倉があふれそうな時も言う
@@ -1161,6 +1188,7 @@
     const item = state.items.find((x) => x.id === id);
     if (!item) return { error: '品物がない' };
     if (item.notForSale) return { error: '非売品は売らない' };
+    if (item.forLord) return { error: '領主の品は売らない' };
     if (state.soldThisTurn >= D.ECONOMY.sellLimit) return { error: 'このターンはもう売れない(' + D.ECONOMY.sellLimit + '点まで)' };
     state.soldThisTurn++;
     const price = sellPrice(state, item);
@@ -1602,6 +1630,7 @@
     checkUnlocks(state);
     openChoice(state);
     refreshOffers(state);
+    skillCheck(state);
     return { over: false };
   }
 
@@ -1830,7 +1859,7 @@
     newGame, seasonOf, skillOf, getWorker, traitCandidates, traitScore, qualityOf, qualityIndex,
     inheritTraits, aimOptions, planMats, buyCost, makeItem, itemName, itemValue, sellPrice, planCost, checkPlan, shortage, setPlan,
     buyMaterial, sellItem, requestDef, matchesRequest, deliverRequest, lordEligible, deliverLord,
-    installFurnace, postBoard, endTurn, rand, furnaceBonus,
+    installFurnace, postBoard, endTurn, rand, furnaceBonus, furnaceBonusOf,
     migrate, questPieces, knows, setRoute, hearRumor, recipeMissing, routeReady, deliverQuest, boardJobs, furnaceQuality,
     lotName, lotScore, lotKey, lotTags, toggleFavorite, isFavorite, recommendLots, previewMaterials, preferWorkshop, studyInfo, studyProgress, pieceName, pieceLevel, setNotForSale, sellSurplus, autoUsable, reservedFor,
     takeMaterial, addLot, autoTown, setSetting, ROLE_UNTIL, setNext, planLabel,

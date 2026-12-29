@@ -59,14 +59,15 @@
   const BAD_TRAITS = ['brittle', 'drafty', 'hungry'];
 
   // 基本形6つ(仕様書16章)。slots は素材の枠。null は「なし」を選べる
+  // level は難しさ(作る画面で最初に選ぶ段階)。作者「鍋(難易度低)」「剣(普通)」。外套・炉は仮
   // override は、その物でだけ良し悪しが変わる特性
   const BASES = {
-    sword: { name: '剣', scene: 'fight', price: 40, slots: [['iron', 'stone'], [null, 'wood', 'fur', 'straw']] },
-    armor: { name: '鎧', scene: 'fight', price: 50, slots: [['iron', 'fur'], [null, 'fur', 'wood', 'straw']] },
-    pot: { name: '鍋', scene: 'home', price: 20, slots: [['iron', 'stone'], [null, 'wood', 'straw']], override: { flammable: -3 } },
-    cloak: { name: '外套', scene: 'carry', price: 30, slots: [['fur', 'straw'], [null, 'fur', 'straw', 'wood']], override: { drafty: -3, flammable: -2 } },
-    brick: { name: '煉瓦', scene: 'home', price: 14, slots: [['stone'], [null, 'straw', 'wood']], override: { flammable: -3 } },
-    furnace: { name: '炉', scene: 'home', price: 60, slots: [['stone', 'iron'], [null, 'stone', 'iron', 'wood']], override: { flammable: 3 } },
+    sword: { name: '剣', scene: 'fight', price: 40, level: 'normal', slots: [['iron', 'stone'], [null, 'wood', 'fur', 'straw']] },
+    armor: { name: '鎧', scene: 'fight', price: 50, level: 'normal', slots: [['iron', 'fur'], [null, 'fur', 'wood', 'straw']] },
+    pot: { name: '鍋', scene: 'home', price: 20, level: 'low', slots: [['iron', 'stone'], [null, 'wood', 'straw']], override: { flammable: -3 } },
+    cloak: { name: '外套', scene: 'carry', price: 30, level: 'low', slots: [['fur', 'straw'], [null, 'fur', 'straw', 'wood']], override: { drafty: -3, flammable: -2 } },
+    brick: { name: '煉瓦', scene: 'home', price: 14, level: 'low', slots: [['stone'], [null, 'straw', 'wood']], override: { flammable: -3 } },
+    furnace: { name: '炉', scene: 'home', price: 60, level: 'normal', slots: [['stone', 'iron'], [null, 'stone', 'iron', 'wood']], override: { flammable: 3 } },
   };
 
   // 品質4段階と引き継げる特性の数(仕様書5章、決定)。mult は評価額の倍率(仮)。12/29 鍛冶ポイントの段階に合わせて、上の段階ほど1ポイントあたりが少し得になるようにした
@@ -90,7 +91,7 @@
     { id: 'special', name: '特別', cost: 20, quality: 'special', joint: true, needSkill: 4 }, // 二人がかりで専念。クロの腕4から(仮)
   ];
   const SMITH = {
-    pointsPerSkill: 5, // 腕1 = 1ターンに5(工房主は腕3で15、クロは腕1で5。仮)
+    pointsPerSkill: 3, // 腕1 = 1ターンに3(工房主は腕3で9、クロは腕1で3)。作者「鍛治ポイントは腕✖3くらいが良さそう」(1ターンあたり)
     kuroCap: 10, // クロは一人だと10が限度(作者)
     tiredRate: 0.6, // 体力30未満の時に貯まる割合(仮)
     poolCap: 60, // 倉に貯めておけるポイントの上限(低1・普3…で数える。仮)。あふれた分は消える
@@ -99,6 +100,8 @@
     extraMax: 3, // 1個に足せるポイント(仮)
     skillBonus: 0.02, // 貯めた人の腕1つで上がる評価額の割合(仮)
     autoBuyRate: 1.25, // クロに任せた時、足りない素材を勝手に買ってくる割高(作者「多少高くつくので、利益は減る」、値は仮)
+    startPool: { master: { low: 4, normal: 2 } }, // 始めから倉にある分(10)。作者「開始時点で鍛治ポイントは10くらい」
+    startPlan: { master: { low: 3, normal: 2 }, kuro: { low: 3 } }, // 最初の季節の計画(腕×3に合わせた)
     recipeTier: 'good', // お題の品は高のポイントで作る
     recipeCost: 1,
   };

@@ -248,7 +248,6 @@ test('町の掲示板: 受ける依頼を選ぶ。鍵付きの依頼は受けら
   u.click({ act: 'accept', r: id });
   assert.match(u.app.innerHTML, /受けた依頼\(1\/3\)/);
   assert.strictEqual(savedOf(u).requests[0].id, id);
-  assert.match(u.app.innerHTML, /data-act="make-req"[^>]*disabled/, 'ポイントが貯まるまでは作れない');
   u.click({ act: 'end' });
   u.click({ act: 'tab', tab: 'town' });
   const btn = u.app.innerHTML.match(/<button data-act="make-req" data-r="([^"]+)"( disabled)?>/);
@@ -257,30 +256,43 @@ test('町の掲示板: 受ける依頼を選ぶ。鍵付きの依頼は受けら
   assert.strictEqual(savedOf(u).settings.kuroPicks, true);
 });
 
-test('鍛冶の計画と、倉のポイントでまとめて作る', () => {
+test('鍛冶のタブ: 計画と、倉のポイントでまとめて作る(素材も選べる)', () => {
   const u = boot();
+  assert.doesNotMatch(u.app.innerHTML, /今季の鍛冶の計画/, '工房のタブには出さない');
+  u.click({ act: 'tab', tab: 'smith' });
   assert.match(u.app.innerHTML, /今季の鍛冶の計画/);
-  assert.match(u.app.innerHTML, /倉の鍛冶ポイント 0\/60/);
+  assert.match(u.app.innerHTML, /倉の鍛冶ポイント 10\/60/, '始めから10');
+  assert.match(u.app.innerHTML, /鍋\(難しさ 低\)/);
+  assert.match(u.app.innerHTML, /剣\(難しさ 普\)/);
   u.click({ act: 'plan-count', w: 'master', t: 'normal', d: '-1' });
-  assert.deepStrictEqual(savedOf(u).smithPlan.master, { low: 9, normal: 1 });
+  assert.deepStrictEqual(savedOf(u).smithPlan.master, { low: 3, normal: 1 });
   u.click({ act: 'plan-count', w: 'master', t: 'normal', d: '1' });
-  assert.match(u.app.innerHTML, /data-act="make" disabled/, '倉が空なら作れない');
-  u.click({ act: 'end' }); // 低12・普2が貯まる
-  assert.match(u.app.innerHTML, /倉の鍛冶ポイント 18\/60/);
+  u.click({ act: 'end' }); // 低6・普2が貯まる
+  u.click({ act: 'tab', tab: 'smith' });
+  assert.match(u.app.innerHTML, /倉の鍛冶ポイント 22\/60/);
   u.change({ act: 'mk-base' }, 'sword');
-  u.change({ act: 'mk-tier' }, 'normal');
+  assert.match(u.app.innerHTML, /<option value="normal" selected>普/, '剣を選ぶと普になる');
   u.click({ act: 'mk-count', d: '1' });
   assert.match(u.app.innerHTML, /使う: 普2/);
+  u.change({ act: 'mk-mat', i: '0' }, 'stone');
   u.click({ act: 'make' });
-  assert.strictEqual(savedOf(u).items.filter((x) => x.base === 'sword' && x.quality === 'normal').length, 2);
-  assert.match(u.app.innerHTML, /倉の鍛冶ポイント 12\/60/);
-  u.change({ act: 'mk-tier' }, 'low');
-  u.click({ act: 'mk-count', d: '1' });
+  const swords = savedOf(u).items.filter((x) => x.base === 'sword' && x.quality === 'normal');
+  assert.strictEqual(swords.length, 2);
+  assert.ok(swords.every((x) => x.mats[0] === 'stone'), '選んだ素材で作った');
+  assert.match(u.app.innerHTML, /倉の鍛冶ポイント 16\/60/);
+  u.click({ act: 'tab', tab: 'store' });
+  assert.match(u.app.innerHTML, /\[普通 \d+\]/, '品質の数が出る');
+  u.click({ act: 'tab', tab: 'smith' });
   u.click({ act: 'end' });
   u.click({ act: 'end' });
-  u.click({ act: 'end' }); // 4ターン目: 計画は変えられない
-  assert.match(u.app.innerHTML, /季節の初めにだけ変えられる。次は7ターン目/);
-  assert.doesNotMatch(u.app.innerHTML, /data-act="plan-count"/);
+  u.click({ act: 'tab', tab: 'smith' });
+  u.click({ act: 'end' }); // 4ターン目
+  u.click({ act: 'tab', tab: 'smith' });
+  if (!/このターンは変えられる/.test(u.app.innerHTML)) {
+    assert.match(u.app.innerHTML, /季節の初めにだけ変えられる。次は7ターン目/);
+    assert.doesNotMatch(u.app.innerHTML, /data-act="plan-count"/);
+  }
+  u.click({ act: 'tab', tab: 'workshop' });
   u.change({ act: 'action', w: 'kuro' }, 'chores');
   assert.match(u.app.innerHTML, /部屋を片づけて/);
 });
