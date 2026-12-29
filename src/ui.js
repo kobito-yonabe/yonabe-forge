@@ -21,12 +21,16 @@
   function openAttr(key) { return ' data-key="' + key + '"' + (openPanels.has(key) ? ' open' : ''); }
 
   // 自動で進める(作者「ユーザーが止めなければそのまま進む」「イベントだけ選択したら」)
-  const SPEEDS = { slow: { name: 'ゆっくり', ms: 2000 }, normal: { name: 'ふつう', ms: 1200 }, fast: { name: 'はやい', ms: 500 } };
+  // 1ターン=1週になってターンが倍になったので、ふつうとはやいを少し速くした(仮)
+  const SPEEDS = { slow: { name: 'ゆっくり', ms: 2000 }, normal: { name: 'ふつう', ms: 1000 }, fast: { name: 'はやい', ms: 400 } };
   let speed = 'normal';
   let auto = null;
+  // 自動で進めている間の知らせは流して、止まった時にまとめて見せる(作者「眺めながら進められる設計なのに、毎ターン何かしら入力があってバタバタ」)
+  let sinceTurn = null;
   function startAuto() {
     if (auto || state.over || state.choice) return;
     ask = null;
+    sinceTurn = state.turn;
     auto = setInterval(() => {
       advance(false);
       const why = stopReason();
@@ -135,7 +139,7 @@
   function render() {
     const se = G.seasonOf(state.turn);
     let h = '<div class="top"><h1>冬が来るまでの工房(仮)</h1>';
-    h += '<span>1年目 <b>' + se.name + '</b> ' + se.index + '/' + se.length + '・ターン <b>' + state.turn + '</b>/' + D.TOTAL_TURNS + '</span>';
+    h += '<span>1年目 <b>' + se.name + '</b> ' + se.index + '/' + se.length + '・ターン <b>' + state.turn + '</b>/' + D.TOTAL_TURNS + '<span class="muted">(1ターン=1週)</span></span>';
     h += '<span>銀貨 ' + countUp('money') + delta('money') + '</span>';
     h += '<span>倉庫 品物<b>' + state.items.length + '</b>' + delta('items') + ' 素材<b>' + numbersNow().mats + '</b>' + delta('mats') + '</span>';
     h += '<span>評判 領主<b>' + state.rep.lord + '</b> 町<b>' + state.rep.town + '</b> 外<b>' + state.rep.outer + '</b></span>';
@@ -235,9 +239,14 @@
   function renderLastTurn() {
     const t = state.over ? state.turn : state.turn - 1;
     if (t < 1 || !showResult) return '';
-    const logs = state.log.filter((l) => (l.turn === t && !['money', 'trade', 'choice'].includes(l.kind) && !(l.kind === 'info' && l.text.startsWith('ギルドの噂'))) || (l.turn === t + 1 && (l.kind === 'event' || l.kind === 'unlock')));
+    const quiet = (l) => ['money', 'trade', 'choice'].includes(l.kind) || (l.kind === 'info' && l.text.startsWith('ギルドの噂'));
+    // 自動で進めて止まった時は、進め始めてからの知らせをまとめて(鍛冶で貯めた・作ったの行は省く)
+    const from = !auto && sinceTurn !== null && sinceTurn < t ? sinceTurn : t;
+    const busy = (l) => from < t && l.kind === 'work';
+    let logs = state.log.filter((l) => (l.turn >= from && l.turn <= t && !quiet(l) && !busy(l)) || (l.turn === t + 1 && (l.kind === 'event' || l.kind === 'unlock')));
     if (!logs.length) return '';
-    let h = '<section class="box result"><h2>ターン' + t + 'の結果</h2><div class="log">';
+    if (logs.length > 40) logs = logs.slice(-40);
+    let h = '<section class="box result"><h2>' + (from < t ? 'ターン' + from + '〜' + t + 'の知らせ(止まるまで流した分)' : 'ターン' + t + 'の結果') + '</h2><div class="log">';
     logs.forEach((l) => { h += '<p class="' + (l.kind === 'report' ? 'report' : l.kind === 'unlock' ? 'unlock' : l.kind === 'info' ? 'info' : l.kind === 'role' ? 'role' : l.kind === 'copy' ? 'copy' : '') + '">' + esc(l.text) + '</p>'; });
     return h + '</div></section>';
   }
@@ -828,6 +837,7 @@
     if (auto && !AUTO_OK.includes(act)) return;
     if (act !== 'reset') resetArmed = false;
     if (act === 'end') {
+      sinceTurn = null;
       sellOnStart();
       advance(true);
       const why = stopReason();

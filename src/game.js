@@ -80,18 +80,18 @@
 
   // ---- 出来ることが増える(仮の条件) ----
   const UNLOCK_RULES = [
-    { id: 'board', when: (s) => s.turn >= 2, apply: (s) => { s.unlocked.board = true; } },
-    { id: 'armor', when: (s) => s.turn >= 3, apply: (s) => { s.unlocked.bases.push('armor'); } },
-    { id: 'lord', when: (s) => s.turn >= 3, apply: (s) => { s.unlocked.lord = true; s.planOpen = s.turn; addLog(s, 'event', '領主の物納: ' + D.LORD_ORDER.text + '(領主の品にだけ高のポイントが使える。このターンは鍛冶の計画を見直せる)'); } },
-    { id: 'cloak', when: (s) => s.turn >= 4 || s.rep.town >= 36, apply: (s) => { s.unlocked.bases.push('cloak'); } },
-    { id: 'mass', when: (s) => getWorker(s, 'kuro').exp >= 8 || s.turn >= 5, apply: (s) => { s.unlocked.mass = true; } },
-    { id: 'aim', when: (s) => s.stats.made >= 10 || s.turn >= 7, apply: (s) => { s.unlocked.aim = true; } },
-    { id: 'furnace', when: (s) => s.turn >= 6, apply: (s) => { s.unlocked.bases.push('furnace'); } },
+    { id: 'board', when: (s) => s.turn >= 3, apply: (s) => { s.unlocked.board = true; } },
+    { id: 'armor', when: (s) => s.turn >= 5, apply: (s) => { s.unlocked.bases.push('armor'); } },
+    { id: 'lord', when: (s) => s.turn >= 5, apply: (s) => { s.unlocked.lord = true; s.planOpen = s.turn; addLog(s, 'event', '領主の物納: ' + D.LORD_ORDER.text + '(領主の品にだけ高のポイントが使える。このターンは鍛冶の計画を見直せる)'); } },
+    { id: 'cloak', when: (s) => s.turn >= 7 || s.rep.town >= 36, apply: (s) => { s.unlocked.bases.push('cloak'); } },
+    { id: 'mass', when: (s) => getWorker(s, 'kuro').exp >= 8 || s.turn >= 9, apply: (s) => { s.unlocked.mass = true; } },
+    { id: 'aim', when: (s) => s.stats.made >= 10 || s.turn >= 13, apply: (s) => { s.unlocked.aim = true; } },
+    { id: 'furnace', when: (s) => s.turn >= 11, apply: (s) => { s.unlocked.bases.push('furnace'); } },
     { id: 'deep', when: (s) => s.forest.reached >= 5 || s.rep.outer >= 16, apply: (s) => { s.unlocked.deep = true; } },
     // 資料室は最初の設計書(鎧の型紙、またはお題の作り方)が手に入った時に
     { id: 'library', when: (s) => (s.unlockedIds || []).includes('armor') || s.quest.known.some((k) => k.startsWith('how:')), apply: (s) => { s.unlocked.library = true; } },
     { id: 'copy', when: (s) => skillOf(getWorker(s, 'kuro')) >= D.COPY_SKILL, apply: (s) => { s.unlocked.copy = true; } },
-    { id: 'merchant', when: (s) => s.turn >= 8, apply: (s) => { s.merchantUntil = s.turn + 2; } },
+    { id: 'merchant', when: (s) => s.turn >= 15, apply: (s) => { s.merchantUntil = s.turn + 5; } },
     { id: 'quest', when: (s) => s.turn >= D.QUEST.arrive, apply: (s) => { s.quest.active = true; s.planOpen = s.turn; addLog(s, 'event', D.QUEST.who + 'のお題「' + D.QUEST.title + '」: ' + D.QUEST.text + '。期日は' + D.QUEST.deadlineText); } },
   ];
 
@@ -1601,7 +1601,7 @@
       if (req && req.due - state.turn === 1) addLog(state, 'role', w.name + ': 後回しにしている' + requestDef(req.id).who + 'の依頼は、期限があと1ターン');
     });
 
-    // お題の期日(14ターン目の開始まで)
+    // お題の期日(27週目の開始まで)
     if (state.quest.active && !state.quest.done && !state.quest.failed && state.turn >= D.QUEST.deadline) {
       state.quest.failed = true;
       state.rep.lord = clamp(state.rep.lord - 10);
@@ -1636,12 +1636,14 @@
 
   function doAction(state, w, plan) {
     const res = { count: 1, fail: null };
-    const mood = { chores: -5, smith: w.id === 'kuro' ? -15 : -10, craft: w.id === 'kuro' ? -15 : -10, mass: -20, random: -10, gather: -10, research: -10, recipe: -15, copy: -20, rest: 35 };
+    // 1週あたり(前の半月の半分)
+    const mood = { chores: -3, smith: w.id === 'kuro' ? -8 : -5, craft: w.id === 'kuro' ? -8 : -5, mass: -10, random: -5, gather: -5, research: -5, recipe: -8, copy: -10, rest: 18 };
     if (plan.action === 'rest') {
       addLog(state, 'work', w.name + ': ' + (plan.reason ? plan.reason + '、' : '') + '休んだ' + (w.id === 'kuro' ? '。……お菓子、うまい' : ''));
     } else if (plan.action === 'gather') {
       // 腕が上がると多く拾える(12/29: 採取を「利益のために行く」選び方にする。勝手に買うより安い)
-      const n = randInt(state, 1, 2) + skillOf(w) + (seasonOf(state.turn).name === '夏' ? 1 : 0);
+      // 1週あたり。前の半月の量の半分(切り上げ)
+      const n = Math.ceil((randInt(state, 1, 2) + skillOf(w) + (seasonOf(state.turn).name === '夏' ? 1 : 0)) / 2);
       const names = [];
       for (let i = 0; i < n; i++) {
         const m = pick(state, ['wood', 'straw', 'stone']);

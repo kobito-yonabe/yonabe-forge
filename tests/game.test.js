@@ -18,12 +18,12 @@ function quiet(s) {
 }
 const pay = D.ECONOMY.salary - D.ECONOMY.snackCost;
 
-test('試作の範囲の数(仕様書16章): 基本形6・素材5・特性12・14ターン', () => {
+test('試作の範囲の数(仕様書16章): 基本形6・素材5・特性12・28ターン(1ターン=1週)', () => {
   assert.deepStrictEqual(Object.keys(D.BASES).map((b) => D.BASES[b].name), ['剣', '鎧', '鍋', '外套', '煉瓦', '炉']);
   assert.strictEqual(Object.keys(D.MATERIALS).length, 5);
   assert.strictEqual(Object.keys(D.TRAITS).length, 12);
-  assert.strictEqual(D.TOTAL_TURNS, 14);
-  assert.strictEqual(D.SEASONS.reduce((a, s) => a + s.turns, 0), 14);
+  assert.strictEqual(D.TOTAL_TURNS, 28);
+  assert.strictEqual(D.SEASONS.reduce((a, s) => a + s.turns, 0), 28);
   assert.strictEqual(D.FOREST_FLOORS.length, 10);
 });
 
@@ -183,7 +183,7 @@ test('領主の物納: 普通以上の剣と鎧で達成し、報奨と信頼が
 test('掲示板: 受けられると報告が出て、階の記録が付く', () => {
   const s = openAll(G.newGame(3));
   assert.strictEqual(G.postBoard(s, 'deep'), null);
-  for (let i = 0; i < 6 && !s.log.some((l) => l.kind === 'report'); i++) G.endTurn(s);
+  for (let i = 0; i < 10 && !s.log.some((l) => l.kind === 'report'); i++) G.endTurn(s);
   const rep = s.log.find((l) => l.kind === 'report');
   if (rep) {
     assert.match(rep.text, /南の森 外周/);
@@ -195,7 +195,7 @@ test('掲示板: 受けられると報告が出て、階の記録が付く', () 
   }
 });
 
-test('14ターンで終わる。同じ種なら同じ結果になる', () => {
+test('28ターンで終わる。同じ種なら同じ結果になる', () => {
   const play = (seed) => {
     const s = G.newGame(seed);
     G.setPlan(s, 'master', { action: 'gather' });
@@ -205,7 +205,7 @@ test('14ターンで終わる。同じ種なら同じ結果になる', () => {
   };
   const a = play(5);
   const b = play(5);
-  assert.strictEqual(a.turn, 14);
+  assert.strictEqual(a.turn, 28);
   assert.strictEqual(a.over, true);
   assert.deepStrictEqual(a.items.map((x) => x.name), b.items.map((x) => x.name));
   assert.strictEqual(a.money, b.money);
@@ -235,14 +235,14 @@ test('出来ることが増える: 14ターンのうちに解放が何度も来�
 
 test('選ぶ場面: 選んだ効果が入る。選ばずに進めると最後の選択肢になる', () => {
   const s = quiet(G.newGame(7));
-  G.endTurn(s);
+  G.endTurn(s); G.endTurn(s);
   assert.strictEqual(s.choice, 'peddler');
   const money = s.money;
   assert.strictEqual(G.resolveChoice(s, 0), null);
   assert.strictEqual(s.money, money - 60);
   assert.strictEqual(s.choice, null);
   const t = quiet(G.newGame(7));
-  G.endTurn(t);
+  G.endTurn(t); G.endTurn(t);
   const iron = t.materials.iron;
   G.endTurn(t);
   assert.strictEqual(t.materials.iron, iron, '断ったことになる');
@@ -317,9 +317,12 @@ test('店の良い炉: 炉が作れるようになってから、1台だけ買�
   assert.ok(G.furnaceBonus(s) > 0);
 });
 
-test('お題: 2ターン目に届き、調べものでレシピ帳の分からない所が埋まる', () => {
+test('お題: 3ターン目に届き、調べものでレシピ帳の分からない所が埋まる', () => {
   const s = G.newGame(3);
   assert.strictEqual(s.quest.active, false);
+  G.endTurn(s);
+  assert.strictEqual(s.quest.active, false);
+  if (s.choice) G.resolveChoice(s, 1);
   G.endTurn(s);
   assert.strictEqual(s.quest.active, true);
   assert.strictEqual(G.setRoute(s, 'sneak'), null);
@@ -497,7 +500,7 @@ test('前の保存(お題なし)も読める', () => {
   const s = G.newGame(1);
   delete s.quest;
   G.migrate(s);
-  G.endTurn(s);
+  G.endTurn(s); G.endTurn(s);
   assert.strictEqual(s.quest.active, true);
 });
 
@@ -548,7 +551,7 @@ test('役割: 疲れたら休んで、元気が戻ると同じ役割に戻る', 
   G.setPlan(s, 'master', { action: 'craft', base: 'pot', until: 'cycle' });
   let rested = false;
   let back = false;
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 26; i++) {
     G.endTurn(s);
     if (s.plans.master.resting) rested = true;
     if (rested && !s.plans.master.resting) back = true;
@@ -730,7 +733,7 @@ test('掲示板: 受けきれない数が並ぶ。受けなかった依頼は減
   assert.strictEqual(s.rep.town, town, '受けなかった依頼では町の声は下がらない');
 });
 
-test('掲示板: 受けられるのは3件まで。期日は受けてから数え、緊急は2ターン', () => {
+test('掲示板: 受けられるのは3件まで。期日は受けてから数え、緊急は4週(1ヶ月)', () => {
   const s = openAll(G.newGame(65));
   s.requests = [];
   s.offers = [
@@ -743,7 +746,7 @@ test('掲示板: 受けられるのは3件まで。期日は受けてから数�
   assert.strictEqual(G.acceptRequest(s, 'kid'), null);
   assert.strictEqual(s.requests[0].due, 3 + D.REQUEST_DEADLINE - 1);
   assert.strictEqual(G.acceptRequest(s, 'inn-pot'), null);
-  assert.strictEqual(s.requests[1].due, 3 + 1, '緊急は2ターン(3と4ターン目)');
+  assert.strictEqual(s.requests[1].due, 3 + 3, '緊急は4週(3〜6ターン目)');
   assert.strictEqual(G.acceptRequest(s, 'carpenter'), null);
   assert.match(G.acceptRequest(s, 'rookie'), /3件まで/);
 });
@@ -785,9 +788,8 @@ test('鍛冶の計画: 季節の初めに段階ごとの枠を決め、鍛冶の
   assert.strictEqual(G.poolCount(s, 'normal'), 2 + 2, '始めの普2に、普2');
   assert.ok(s.pool.some((l) => l.owner === 'kuro' && l.n === 3), '誰が貯めたか残る');
   assert.strictEqual(s.turn, 2);
-  assert.strictEqual(G.planEditable(s), true, '2ターン目は領主のお題が来たので見直せる');
-  s.turn = 4;
-  assert.match(G.setSmithPlan(s, 'master', { low: 15 }), /季節の初め\(7ターン目\)/, '季節の途中は変えられない');
+  assert.strictEqual(G.planEditable(s), false, '2ターン目は季節の途中');
+  assert.match(G.setSmithPlan(s, 'master', { low: 15 }), /季節の初め\(13ターン目\)/, '季節の途中は変えられない');
   master.mood = 20;
   assert.strictEqual(G.smithPoints(s, master), 5, '疲れていると貯まる分が減る');
 });
@@ -919,18 +921,18 @@ test('家事: 部屋がきれいだと、体力の減りが少なくなる', () 
   s.home = 100;
   const before = k.mood;
   G.endTurn(s);
-  assert.strictEqual(before - k.mood, 5, '採取の-10が半分');
+  assert.strictEqual(before - k.mood, 2, '採取の-5が半分(-2.5を丸めて-2)');
 });
 
 test('腕が低い時にしか起きない出来事: 工房主の腕が上がっていると来ない', () => {
   const a = quiet(G.newGame(71));
-  a.turn = 3; a.choice = null;
+  a.turn = 6; a.choice = null;
   G.endTurn(a);
   assert.strictEqual(a.choice, 'apprentice');
   G.resolveChoice(a, 0);
   assert.ok(G.getWorker(a, 'master').exp >= 2);
   const b = quiet(G.newGame(71));
-  b.turn = 3; b.choice = null;
+  b.turn = 6; b.choice = null;
   G.getWorker(b, 'master').exp = 40;
   G.endTurn(b);
   assert.strictEqual(b.choice, null);

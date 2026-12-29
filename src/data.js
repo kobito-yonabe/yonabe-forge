@@ -3,12 +3,13 @@
 (function (root) {
   'use strict';
 
-  // 季節: 1年目は春6・夏8(仕様書2章の案)。試作は14ターンだけ
+  // 1ターン = 1週(12/30、作者「週単位で試す」。前は半月)。眺めながら進める時間を増やし、出来事の数はそのまま
+  // 季節: 1年目は春12週・夏16週(前の春6・夏8ターンを週にした)。試作は28ターンだけ
   const SEASONS = [
-    { name: '春', turns: 6 },
-    { name: '夏', turns: 8 },
+    { name: '春', turns: 12 },
+    { name: '夏', turns: 16 },
   ];
-  const TOTAL_TURNS = 14;
+  const TOTAL_TURNS = 28;
 
   // 素材5種(仕様書5章の例から)。price は店の買い値
   const MATERIALS = {
@@ -27,7 +28,7 @@
     fur: ['packed', 'sturdy', 'drafty', 'hungry'],
     straw: ['warm', 'light', 'drafty', 'brittle'],
   };
-  const COPY_COST = 15; // クロの素材の複製に使うお菓子代(銀貨、仮)。やる気も使う
+  const COPY_COST = 8; // クロの素材の複製に使うお菓子代(銀貨、仮。週にして半分)。やる気も使う
   const COPY_SKILL = 2; // 複製が解放されるクロの腕(仮)。作者「複製はクロのスキルが上がってからかな」
   // 複製の場面。毎回どれか1つ(作者「アイテムを持ってるクロがポンって分裂して2人とも同じの持ってる」「とんかん叩いてたら同じものができてる」)
   const COPY_SCENES = [
@@ -106,7 +107,7 @@
     recipeCost: 1,
   };
   // 家事(作者「高いと部屋が綺麗になって、美味しいもの食べれて体力消費が減る」)。値は仮
-  const HOME = { start: 50, chores: 40, decay: 8, clean: 60, workSave: 0.5, restPlus: 10 };
+  const HOME = { start: 50, chores: 20, decay: 4, clean: 60, workSave: 0.5, restPlus: 5 }; // 週にして半分
   // クロのそわそわ(特別が近い・特別がある・倉があふれそう)
   const FIDGET = {
     near: ['……特別、もうすぐ貯まる。そわそわする', '……今日は、変なのができそうな気がする'],
@@ -139,15 +140,15 @@
     { id: 'north-fort', who: '北の砦', text: '凍える夜でも火の消えない炉を。', base: 'furnace', count: 1, traits: ['warm', 'fireproof'], tier: 'best', rank: 'S' },
     { id: 'royal-knight', who: '王都の騎士団長', text: '竜の炎も通さない鎧を、1領だけ。', base: 'armor', count: 1, traits: ['fireproof', 'sturdy'], tier: 'best', rank: 'S' },
   ];
-  const REQUEST_DEADLINE = 4; // 仮: 受けてから4ターン以内
+  const REQUEST_DEADLINE = 10; // 仮: 受けてから10週以内。急ぎでない依頼は待ってくれる(前の4ターン=8週より長め)
   // 依頼の掲示板(12/29 決定、仕様書18章)。作者「たくさんの中から選ぶ方式」「全部受けることは最初から無理な数」
   const REQUEST_BOARD = {
     size: 7, // 掲示板に並ぶ数(仮)
-    stay: 3, // 受けなければ、この数のターンで剥がれる(仮)
-    perTurn: 2, // 1ターンに新しく貼られる数(仮)。すぐ作れるので、貼られる速さで依頼の数を抑える
+    stay: 6, // 受けなければ、この数の週で剥がれる(仮)
+    perTurn: 1, // 1週に新しく貼られる数(仮)。すぐ作れるので、貼られる速さで依頼の数を抑える
     limit: 3, // 同時に受けられる数(仮)
     urgentChance: 0.2, // 緊急依頼になる割合(仮)
-    urgentDeadline: 2, // 緊急は2ターン(1ヶ月)。作者「緊急以来みたいなかたちで１ヶ月で作ってくれ」
+    urgentDeadline: 4, // 緊急は4週(1ヶ月)。作者「緊急以来みたいなかたちで１ヶ月で作ってくれ」
     urgentRate: 1.5, // 緊急の報酬の倍率(仮)
     margin: 1.3, // 品の値打ちに乗せる割合(仮)。市場で売るより得
     traitPrice: 15, // 欲しい特性1つの上乗せ(仮)
@@ -167,7 +168,7 @@
     minQuality: 'normal',
     deadline: TOTAL_TURNS,
     reward: 200,
-    salaryUp: 20, // 果たすとその場で給料が上がる(ねいろの案、値は仮)
+    salaryUp: 10, // 果たすとその場で給料が上がる(ねいろの案、値は仮)
   };
 
   // 季節で出やすくなる依頼(ねいろの案)
@@ -194,8 +195,8 @@
     { id: 'fur', text: '毛皮を3つ集めてほしい(3階より奥)', material: 'fur', count: 3, fee: 50 },
     { id: 'deep', text: '外周の奥を探ってほしい', material: null, count: 0, fee: 60 },
   ];
-  const BOARD_DEADLINE = 4; // 仮: 期日までに誰も受けないこともある
-  const BOARD_ACCEPT_CHANCE = 0.5; // 仮
+  const BOARD_DEADLINE = 8; // 仮(週): 期日までに誰も受けないこともある
+  const BOARD_ACCEPT_CHANCE = 0.3; // 仮(1週あたり)
 
   // 報告の小ネタ(仕様書11章の4種)。effect はゲームへの小さな効き目
   const TIDBITS = [
@@ -240,9 +241,9 @@
     title: '北の大地へ行く道具',
     who: '領主',
     text: '北の山の様子を見に、騎士と冒険者を出す。道中を越える道具を用意せよ',
-    arrive: 2,
-    deadline: 13, // 14ターン目が始まる前に納める(夏の終わり)
-    deadlineText: '夏の終わり(14ターン目の開始まで)',
+    arrive: 3,
+    deadline: 26, // 27週目が始まる前に納める(夏の終わり)
+    deadlineText: '夏の終わり(27週目の開始まで)',
     reward: 300,
     routes: {
       sneak: { name: 'こっそり', text: '魔物に見つからずに抜ける', recipes: ['pouch', 'stealthCloak'] },
@@ -255,7 +256,7 @@
   const RESEARCH = {
     die: 6,
     flash: 3,
-    levels: { easy: { name: 'やさしい', need: 3 }, normal: { name: 'ふつう', need: 6 }, hard: { name: 'むずかしい', need: 8 } },
+    levels: { easy: { name: 'やさしい', need: 5 }, normal: { name: 'ふつう', need: 10 }, hard: { name: 'むずかしい', need: 14 } },
   };
 
   // レシピ。tool は据えた炉に要る品質(null は要らない)
@@ -275,51 +276,51 @@
 
   // 噂(ギルドで聞ける。外れもある)
   const RUMOR_COST = 20;
-  const QUEST_ACCEPT_CHANCE = 0.7; // お題の素材集めは受けてもらいやすい(仮)
+  const QUEST_ACCEPT_CHANCE = 0.45; // お題の素材集めは受けてもらいやすい(仮、1週あたり)
   const RUMOR_MISS = ['酒場の主人の飼い猫が、また太ったらしい', '新米の冒険者が、自分の剣に名前を付けたらしい', '向かいのパン屋が、新しい窯を欲しがっている'];
   const START_BASES = ['sword', 'pot', 'brick'];
 
   // 選ぶ場面(仮)。turn に出て、そのターンのうちに選ぶ。選ばなければ最後の選択肢になる
   const CHOICES = [
     // maxSkill: 工房主の腕がこれ以下の時にしか起きない(作者「低レベルの時にしか起きないイベント」)
-    { id: 'apprentice', turn: 4, maxSkill: 3, who: '近所の子ども', text: '工房主さん、まだ見習いみたいな顔してる。いっしょに泥のかまど作ろうよ', options: [
+    { id: 'apprentice', turn: 7, maxSkill: 3, who: '近所の子ども', text: '工房主さん、まだ見習いみたいな顔してる。いっしょに泥のかまど作ろうよ', options: [
       { label: 'いっしょに作る(工房主の体力-10、町の声+5、工房主の経験+2)', effect: { masterMood: -10, town: 5, masterExp: 2 } },
       { label: '断る', effect: {} } ] },
-    { id: 'oldmaster', turn: 6, maxSkill: 4, who: '引退した親方', text: 'まだ手が硬いな。若いうちにしか教えられんことがある。一晩付き合え', options: [
+    { id: 'oldmaster', turn: 11, maxSkill: 4, who: '引退した親方', text: 'まだ手が硬いな。若いうちにしか教えられんことがある。一晩付き合え', options: [
       { label: '教わる(30銀貨、工房主とクロの経験+3)', effect: { money: -30, masterExp: 3, kuroExp: 3 } },
       { label: '断る', effect: {} } ] },
-    { id: 'peddler', turn: 2, who: '行商人', text: '鉄を5つ、60銀貨でどうだい。店より安いよ', options: [
+    { id: 'peddler', turn: 3, who: '行商人', text: '鉄を5つ、60銀貨でどうだい。店より安いよ', options: [
       { label: '買う(60銀貨)', effect: { money: -60, mats: { iron: 5 } } },
       { label: '断る', effect: {} } ] },
-    { id: 'snack', turn: 5, who: 'クロ', text: '……新しいお菓子の店、できた', options: [
+    { id: 'snack', turn: 9, who: 'クロ', text: '……新しいお菓子の店、できた', options: [
       { label: '買ってあげる(30銀貨、クロのやる気+40)', effect: { money: -30, kuroMood: 40 } },
       { label: '今度にする(クロのやる気-10)', effect: { kuroMood: -10 } } ] },
-    { id: 'stone', turn: 7, who: '冒険者', text: '森で拾った変な石があるんだ。40銀貨で買わない?', options: [
+    { id: 'stone', turn: 13, who: '冒険者', text: '森で拾った変な石があるんだ。40銀貨で買わない?', options: [
       { label: '買う(40銀貨)', effect: { money: -40, gamble: true } },
       { label: '断る', effect: {} } ] },
-    { id: 'festival', turn: 9, who: '町の世話役', text: '祭りの屋台に、鍋を2つ貸してくれないか', options: [
+    { id: 'festival', turn: 17, who: '町の世話役', text: '祭りの屋台に、鍋を2つ貸してくれないか', options: [
       { label: '鍋を2つ渡す(町の声+6)', effect: { give: { pot: 2 }, town: 6 } },
       { label: '断る', effect: {} } ] },
-    { id: 'training', turn: 11, who: '騎士団の詰所', text: '訓練用に、出来は問わないから剣を2本ほしい', options: [
+    { id: 'training', turn: 21, who: '騎士団の詰所', text: '訓練用に、出来は問わないから剣を2本ほしい', options: [
       { label: '剣を2本渡す(60銀貨、領主の信頼+5)', effect: { give: { sword: 2 }, money: 60, lord: 5 } },
       { label: '断る', effect: {} } ] },
   ];
 
   const ECONOMY = {
     startMoney: 300,
-    salary: 30, // 仕様書7章の案は給料50。休むだけで残らないよう下げた(仮)
-    sellLimit: 20, // 1ターンに市場で売れる数(仮)。鍛冶ポイントで一度にたくさん作れるので増やした
+    salary: 15, // 1週あたり(前の半月30を週にした、仮)
+    sellLimit: 10, // 1週に市場で売れる数(仮)
     merchantRate: 1.5, // 夏の市で良質以上を売る時の倍率(仮)
     taxRate: 0.1, // 売り上げの1割(決定)
-    snackCost: 10, // クロ1人ごとのお菓子代(仮)
+    snackCost: 5, // クロのお菓子代(1週、仮)
     massCount: 3, // クロの量産で1ターンに作る数(仮)
     improveChance: 0.35, // しれっと改善の確率(仮)
     aimChance: 0.85, // 狙った特性を先に引き継ぐ確率(仮)
     aimExtraChance: 0.25, // 素材に無い特性(焔など)を狙った時に付く確率(仮)
-    randomCount: 2, // でたらめ製作で1ターンに作る数(仮)
+    randomCount: 1, // でたらめ製作で1週に作る数(仮)
     sellRate: 0.8, // 市場の売値(評価額に掛ける、仮)
     demandDrop: 0.04, // 1つ売るごとに下がる相場(仮)。鍛冶ポイントで数が出るので、前の0.1から下げた
-    demandRecover: 0.15, // 1ターンで戻る相場(仮)。前は0.05
+    demandRecover: 0.08, // 1週で戻る相場(仮)
     randomSellRate: 0.15, // でたらめ製作の品の売値(普通の品より安い。決定は「安くしか売れない」、値は仮)
   };
 

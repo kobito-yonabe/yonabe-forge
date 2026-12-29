@@ -32,7 +32,7 @@ function boot() {
   };
 }
 
-test('画面が描けて、14ターン目まで進んで終わりの画面が出る', () => {
+test('画面が描けて、28ターン目まで進んで終わりの画面が出る', () => {
   const u = boot();
   assert.match(u.app.innerHTML, /冬が来るまでの工房/);
   assert.match(u.app.innerHTML, /自動で進める/);
@@ -43,11 +43,12 @@ test('画面が描けて、14ターン目まで進んで終わりの画面が出
   ['store', 'recipes', 'town', 'guild', 'manor', 'workshop'].forEach((t) => { u.click({ act: 'tab', tab: t }); assert.match(u.app.innerHTML, /class="tab on"/); });
   u.click({ act: 'tab', tab: 'town' });
   u.click({ act: 'buy', m: 'iron', n: '5' });
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 28; i++) {
     u.click({ act: 'end' });
-    if (i === 0) { assert.match(u.app.innerHTML, /行商人/); u.click({ act: 'choose', i: '0' }); }
-    if (i === 2) { u.click({ act: 'tab', tab: 'guild' }); u.click({ act: 'post', j: 'wood' }); u.click({ act: 'rumor' }); }
-    if (i === 3) {
+    if (i === 1) assert.match(u.app.innerHTML, /行商人/);
+    if (/data-act="choose"/.test(u.app.innerHTML)) u.click({ act: 'choose', i: '0' });
+    if (i === 4) { u.click({ act: 'tab', tab: 'guild' }); u.click({ act: 'post', j: 'wood' }); u.click({ act: 'rumor' }); }
+    if (i === 6) {
       u.click({ act: 'tab', tab: 'recipes' });
       assert.match(u.app.innerHTML, /北の大地へ行く道具/);
       assert.match(u.app.innerHTML, /分からない/);
@@ -123,7 +124,7 @@ test('資料室のタブは、最初の設計書が手に入るまで出ない',
   assert.doesNotMatch(u.app.innerHTML, /data-tab="recipes"/);
   u.click({ act: 'tab', tab: 'recipes' });
   assert.match(u.app.innerHTML, /<h2>工房<\/h2>/, '押しても工房のまま');
-  for (let i = 0; i < 3; i++) { u.click({ act: 'choose', i: '1' }); u.click({ act: 'end' }); }
+  for (let i = 0; i < 5; i++) { u.click({ act: 'choose', i: '1' }); u.click({ act: 'end' }); }
   assert.match(u.app.innerHTML, /data-tab="recipes"/);
   assert.match(u.app.innerHTML, /資料室を作った/);
 });
@@ -134,7 +135,7 @@ test('工房の様子: 仮の姿と、していることと、動く数字が出
   assert.match(u.app.innerHTML, /鍛冶ポイントを貯めている/, '最初は2人とも鍛冶');
   assert.match(u.app.innerHTML, /class="actor hammer"/, '鍛冶はとんかん');
   u.click({ act: 'play' });
-  assert.match(u.app.innerHTML, /class="fill" style="animation-duration:1200ms"/, '自動の間は1ターンかけて進みが満ちる');
+  assert.match(u.app.innerHTML, /class="fill" style="animation-duration:1000ms"/, '自動の間は1ターンかけて進みが満ちる');
   u.click({ act: 'pause' });
   u.click({ act: 'end' });
   assert.match(u.app.innerHTML, /data-count-from="\d+" data-count-to="\d+"/);
@@ -295,4 +296,14 @@ test('鍛冶のタブ: 計画と、倉のポイントでまとめて作る(素�
   u.click({ act: 'tab', tab: 'workshop' });
   u.change({ act: 'action', w: 'kuro' }, 'chores');
   assert.match(u.app.innerHTML, /部屋を片づけて/);
+});
+
+test('自動で進めて止まった時は、進め始めてからの知らせをまとめて出す', () => {
+  const u = boot();
+  u.click({ act: 'play' });
+  for (let i = 0; i < 4 && u.timers.some(Boolean); i++) u.timers.filter(Boolean).forEach((f) => f());
+  u.click({ act: 'pause' });
+  assert.match(u.app.innerHTML, /ターン1〜\d+の知らせ\(止まるまで流した分\)/);
+  u.click({ act: 'end' });
+  assert.match(u.app.innerHTML, /<h2>ターン\d+の結果<\/h2>/, '1ターンずつ進めた時は、そのターンの結果');
 });
