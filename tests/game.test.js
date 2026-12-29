@@ -777,7 +777,7 @@ test('鍛冶の計画: 季節の初めに段階ごとの枠を決め、鍛冶の
   assert.deepStrictEqual(s.smithPlan.master, { low: 3, normal: 2 });
   assert.deepStrictEqual(s.smithPlan.kuro, { low: 3 });
   assert.strictEqual(G.poolValue(s), 10, '始めから倉に10(作者「開始時点で鍛治ポイントは10くらい」)');
-  assert.match(G.setSmithPlan(s, 'master', { normal: 4 }), /9ポイントまで/);
+  assert.match(G.setSmithPlan(s, 'master', { low: 61 }), /60ポイントまで/, '1回りの上限は60(仮)');
   assert.strictEqual(G.setSmithPlan(s, 'master', { low: 3, normal: 2 }), null);
   s.plans.master = { action: 'smith', until: 'cycle' };
   s.plans.kuro = { action: 'smith', until: 'cycle' };
@@ -986,4 +986,59 @@ test('素材を選んで作れる', () => {
   s.pool = [{ owner: 'master', tier: 'low', n: 2, turn: 1 }];
   const r = G.makeItems(s, { base: 'pot', tier: 'low', count: 1, mats: ['iron', 'wood'] });
   assert.deepStrictEqual(r.items[0].mats, ['iron', 'wood']);
+});
+
+test('鍛冶の計画: 腕を超える計画は何週かで1回り。順を選べ、ほかの役割の間も進みは残り、組み替えると頭から', () => {
+  const s = quiet(G.newGame(83));
+  s.pool = [];
+  const master = G.getWorker(s, 'master');
+  master.mood = 100;
+  // 作者「高いものから作る、低い方から作るを選べて、前半やって、調べ物しばらくやって、その後後半やる」
+  assert.strictEqual(G.setSmithPlan(s, 'master', { low: 3, normal: 4 }), null, '15は腕の9を超えてもよい');
+  assert.strictEqual(G.setSmithOrder(s, 'master', 'low'), null);
+  assert.deepStrictEqual(G.planSeq(s, 'master'), ['low', 'low', 'low', 'normal', 'normal', 'normal', 'normal']);
+  s.plans.master = { action: 'smith', until: 'cycle' };
+  s.plans.kuro = { action: 'rest', until: 'cycle' };
+  G.endTurn(s);
+  assert.strictEqual(G.poolCount(s, 'low'), 3, '低い方から: 1週目に低3と');
+  assert.strictEqual(G.poolCount(s, 'normal'), 2, '普2(9まで)');
+  assert.strictEqual(s.smithProg.master, 9);
+  s.plans.master = { action: 'research', until: 'cycle' };
+  G.endTurn(s);
+  assert.strictEqual(s.smithProg.master, 9, '調べものの間も進みは残る');
+  s.plans.master = { action: 'smith', until: 'cycle' };
+  master.mood = 100;
+  G.endTurn(s);
+  assert.strictEqual(G.poolCount(s, 'normal'), 4, '戻ると続きから: 残りの普2');
+  assert.strictEqual(s.smithProg.master, 0, '1回り打ち終えたら頭から。余った腕は次の回りに回さない');
+  s.turn = 13; // 夏の初め
+  assert.strictEqual(G.setSmithOrder(s, 'master', 'high'), null);
+  assert.deepStrictEqual(G.planSeq(s, 'master').slice(0, 2), ['normal', 'normal'], '高い方から');
+  s.smithProg.master = 6;
+  assert.strictEqual(G.setSmithPlan(s, 'master', { low: 3, normal: 4 }), null);
+  assert.strictEqual(s.smithProg.master, 6, '同じ計画なら進みはそのまま');
+  assert.strictEqual(G.setSmithPlan(s, 'master', { low: 6, normal: 3 }), null);
+  assert.strictEqual(s.smithProg.master, 0, '組み替えたら必ず頭から(作者)');
+});
+
+test('鍛冶の計画: 最高(10)は1週で打ちきれなくても、続きを次の週に打てる', () => {
+  const s = quiet(G.newGame(84));
+  s.pool = [];
+  const master = G.getWorker(s, 'master');
+  master.exp = 24; // 腕6で最高が開く
+  assert.strictEqual(G.smithCap(s, master), 18);
+  s.plans.master = { action: 'smith', until: 'cycle' };
+  s.plans.kuro = { action: 'rest', until: 'cycle' };
+  assert.strictEqual(G.setSmithPlan(s, 'master', { low: 5, best: 1 }), null);
+  assert.strictEqual(G.setSmithOrder(s, 'master', 'low'), null);
+  master.mood = 29; // 疲れて6割: 1週に10
+  G.endTurn(s);
+  assert.strictEqual(G.poolCount(s, 'low'), 5);
+  assert.strictEqual(G.poolCount(s, 'best'), 0, '最高はまだ途中');
+  const pr = G.smithProgress(s, 'master');
+  assert.deepStrictEqual([pr.tier, pr.part, pr.cost], ['best', 5, 10]);
+  assert.ok(s.log.some((l) => /最高は 5\/10/.test(l.text)));
+  master.mood = 29;
+  G.endTurn(s);
+  assert.strictEqual(G.poolCount(s, 'best'), 1, '次の週に続きを打って最高1');
 });

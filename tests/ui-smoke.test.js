@@ -307,3 +307,14 @@ test('自動で進めて止まった時は、進め始めてからの知らせ�
   u.click({ act: 'end' });
   assert.match(u.app.innerHTML, /<h2>ターン\d+の結果<\/h2>/, '1ターンずつ進めた時は、そのターンの結果');
 });
+
+test('鍛冶の計画: 順を選ぶボタンと、今の回りの進みが出る', () => {
+  const u = boot();
+  u.click({ act: 'tab', tab: 'smith' });
+  assert.match(u.app.innerHTML, /data-act="plan-order" data-w="master" data-o="low"/);
+  assert.match(u.app.innerHTML, /今の回り/);
+  u.click({ act: 'plan-order', w: 'master', o: 'low' });
+  assert.strictEqual(savedOf(u).smithOrder.master, 'low');
+  for (let i = 0; i < 3; i++) u.click({ act: 'plan-count', w: 'master', t: 'normal', d: '1' });
+  assert.match(u.app.innerHTML, /2週で1回り/);
+});
