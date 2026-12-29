@@ -411,13 +411,47 @@
 
   // ---- 選ぶ場面 ----
   function openChoice(state) {
+    if (state.choice) return;
     // 腕が低い時にしか起きない出来事もある(作者「低レベルの時にしか起きないイベントあっても面白い」)
     const c = D.CHOICES.find((x) => x.turn === state.turn && (x.maxSkill === undefined || skillOf(getWorker(state, 'master')) <= x.maxSkill));
     state.choice = c ? c.id : null;
     if (c) addLog(state, 'choice', c.who + ': 「' + c.text + '」');
   }
 
-  function choiceDef(id) { return D.CHOICES.find((x) => x.id === id); }
+  // イベント指示カードも選ぶ場面として出す(id は 'card:' + カードの id)
+  function cardDef(id) { return D.EVENT_CARDS.find((c) => c.id === id); }
+  function choiceDef(id) {
+    if (id && id.startsWith('card:')) {
+      const c = cardDef(id.slice(5));
+      return c && { id, card: c, who: c.title, text: c.lines.join(' '), options: c.choices };
+    }
+    return D.CHOICES.find((x) => x.id === id);
+  }
+  // 休みの行き先(作者「休みにどこ行くか指定できて」)。季節に合わない時やお金が足りない時は家で休む
+  function placeOpen(state, id) {
+    const v = D.VACATIONS[id];
+    return !!v && (!v.seasons || v.seasons.includes(seasonOf(state.turn).name));
+  }
+  // 休んだ人と行き先に合うカードを探す。選ぶ場面が他に無い時に開く(無ければ次の週へ持ち越す)
+  function findCard(state, w, place) {
+    return D.EVENT_CARDS.find((c) => {
+      const k = c.when || {};
+      if (k.place && k.place !== place) return false;
+      if (k.who && k.who !== w.id) return false;
+      if (k.season && k.season !== seasonOf(state.turn).name) return false;
+      if (k.once && (state.cardsSeen || []).includes(c.id)) return false;
+      return true;
+    });
+  }
+  function openCard(state) {
+    if (state.choice || !state.pendingCard) return;
+    const c = cardDef(state.pendingCard);
+    state.pendingCard = null;
+    if (!c) return;
+    state.cardsSeen = (state.cardsSeen || []).concat(c.id);
+    state.choice = 'card:' + c.id;
+    addLog(state, 'event', c.title + ': ' + c.lines.join(' '));
+  }
 
   function canChoose(state, opt) {
     const e = opt.effect;
@@ -451,7 +485,17 @@
     if (e.kuroExp) getWorker(state, 'kuro').exp += e.kuroExp;
     if (e.town) state.rep.town = clamp(state.rep.town + e.town);
     if (e.lord) state.rep.lord = clamp(state.rep.lord + e.lord);
-    let note = '';
+    if (e.outer) state.rep.outer = clamp(state.rep.outer + e.outer);
+    let note = opt.result ? '。' + opt.result : '';
+    if (e.rareLot) {
+      // 珍しい素材: 素材と、その素材に出る良い個性(表の前の2つ)
+      const got = [];
+      for (let i = 0; i < e.rareLot; i++) {
+        const m = pick(state, Object.keys(D.MAT_RANDOM));
+        got.push(lotName(addLot(state, m, [pick(state, D.MAT_RANDOM[m].slice(0, 2))])));
+      }
+      note += '(' + got.join('、') + ')';
+    }
     if (e.gamble) {
       if (rand(state) < 0.5) { state.materials.iron = (state.materials.iron || 0) + 4; note = '。割ってみたら鉄の塊だった(鉄×4)'; }
       else { state.materials.stone = (state.materials.stone || 0) + 1; note = '。……ただの石だった'; }
@@ -799,6 +843,8 @@
       if (studyProgress(state).done) return 'もう全部分かっている';
     } else if (plan.action === 'recipe') {
       return 'お題の品は、資料室のレシピ帳から作る(高のポイントを使う)';
+    } else if (plan.action === 'rest' && plan.place && !D.VACATIONS[plan.place]) {
+      return '知らない行き先';
     } else if (!['rest', 'gather', 'random', 'copy', 'chores'].includes(plan.action)) return '知らない行動';
     return null;
   }
@@ -1713,6 +1759,7 @@
     if (se.index === 1) addLog(state, 'event', se.name + 'になった');
     checkUnlocks(state);
     openChoice(state);
+    openCard(state);
     refreshOffers(state);
     skillCheck(state);
     return { over: false };
@@ -1723,7 +1770,18 @@
     // 1週あたり(前の半月の半分)
     const mood = { chores: -3, smith: w.id === 'kuro' ? -8 : -5, craft: w.id === 'kuro' ? -8 : -5, mass: -10, random: -5, gather: -5, research: -5, recipe: -8, copy: -10, rest: 18 };
     if (plan.action === 'rest') {
-      addLog(state, 'work', w.name + ': ' + (plan.reason ? plan.reason + '、' : '') + '休んだ' + (w.id === 'kuro' ? '。……お菓子、うまい' : ''));
+      let place = !plan.reason && plan.place && plan.place !== 'home' ? plan.place : 'home';
+      const v = D.VACATIONS[place];
+      if (place !== 'home' && !placeOpen(state, place)) { addLog(state, 'work', w.name + ': ' + v.name + 'は今の季節は行けない。家で休んだ'); place = 'home'; }
+      else if (place !== 'home' && state.money < v.cost) { addLog(state, 'work', w.name + ': ' + v.name + 'へ行くお金が足りない。家で休んだ'); place = 'home'; }
+      if (place === 'home') addLog(state, 'work', w.name + ': ' + (plan.reason ? plan.reason + '、' : '') + '休んだ' + (w.id === 'kuro' ? '。……お菓子、うまい' : ''));
+      else {
+        state.money -= v.cost;
+        w.mood = Math.min(100, w.mood + v.moodPlus);
+        addLog(state, 'work', w.name + ': ' + v.name + 'で休んだ(' + v.cost + '銀貨)' + (w.id === 'kuro' ? '。……しょっぱい' : ''));
+        const card = findCard(state, w, place);
+        if (card && !state.pendingCard) state.pendingCard = card.id;
+      }
     } else if (plan.action === 'gather') {
       // 腕が上がると多く拾える(12/29: 採取を「利益のために行く」選び方にする。勝手に買うより安い)
       // 1週あたり。前の半月の量の半分(端数は確率で1つ。一月で見ると前と同じ)
@@ -1954,7 +2012,7 @@
     lotName, lotScore, lotKey, lotTags, toggleFavorite, isFavorite, recommendLots, previewMaterials, preferWorkshop, studyInfo, studyProgress, pieceName, pieceLevel, setNotForSale, sellSurplus, autoUsable, reservedFor,
     takeMaterial, addLot, autoTown, setSetting, ROLE_UNTIL, setNext, planLabel,
     nameTraits, hiddenTraits, salaryOf, buyShopFurnace,
-    checkUnlocks, isUnlocked, choiceDef, canChoose, resolveChoice,
+    checkUnlocks, isUnlocked, choiceDef, cardDef, placeOpen, canChoose, resolveChoice,
     tierDef, smithPoints, smithCap, autoBuyCost, tierOpen, planEditable, nextPlanTurn, planUsed, planSeq, smithProgress, planDraft, applyNextNow, setSmithOrder, setSmithPlan, setJoint, bothSmithing, poolValue, poolCount, pointsAvail, usableTiers, takePoints, makeOrderCheck, makeItems, makeForRequest, makeRecipe, requestOrder, lordWorkOpen, lordBase, rankOf, rankIndexOf, offerLocked, rewardOf, refreshOffers, acceptRequest, kuroPick, addTownRequest,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

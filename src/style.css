@@ -160,3 +160,9 @@ button.mini { padding: 2px 8px; min-width: 32px; min-height: 32px; }
 /* クロのそわそわ(特別が近い時など) */
 .fidget { font-size: .85em; color: var(--accent, #a0522d); animation: fidget 1.2s ease-in-out infinite; }
 @keyframes fidget { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-1px); } 75% { transform: translateX(1px); } }
+
+/* イベント指示カード。絵の枠は絵が届いたら img になる */
+.card .art { background: #e8f4fb; border-radius: 8px; padding: 8px; text-align: center; margin: 6px 0; }
+.card .art img { max-width: 100%; height: auto; border-radius: 6px; }
+.card .crowd { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; }
+.card .crowd .fig.kuro { width: 34px; height: 43px; }

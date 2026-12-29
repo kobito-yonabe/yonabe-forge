@@ -29,6 +29,14 @@
     straw: ['warm', 'light', 'drafty', 'brittle'],
   };
   const COPY_COST = 15; // クロの素材の複製に使うお菓子代(銀貨、仮。1つにつき)。2週で1つ。やる気も使う
+  // 休みの行き先(作者「休みにどこ行くか指定できて、バカンスとかイベントあっても良いね」「夏は海か山に行けるとか」)。
+  // 仕様書19章の案。試作にはまず夏の海だけ。費用と体力は仮
+  const VACATIONS = {
+    home: { name: '家で', seasons: null, cost: 0, moodPlus: 0 },
+    sea: { name: '海', seasons: ['夏'], cost: 20, moodPlus: 10 },
+  };
+  // イベント指示カード(src/events.js)。カードを足せば出来事が増える
+  const EVENT_CARDS = ((typeof module !== 'undefined' && module.exports) ? require('./events.js') : (root.KoboEvents || { cards: [] })).cards;
   const COPY_SKILL = 2; // 複製が解放されるクロの腕(仮)。作者「複製はクロのスキルが上がってからかな」
   // 複製の場面。毎回どれか1つ(作者「アイテムを持ってるクロがポンって分裂して2人とも同じの持ってる」「とんかん叩いてたら同じものができてる」)
   const COPY_SCENES = [
@@ -327,7 +335,7 @@
 
   const data = {
     SEASONS, TOTAL_TURNS, MATERIALS, TRAITS, BAD_TRAITS, BASES, QUALITIES, FURNACE_TOOL_TRAIT,
-    MAT_RANDOM, LOT_CHANCE, COPY_COST, COPY_SKILL, COPY_SCENES,
+    MAT_RANDOM, LOT_CHANCE, COPY_COST, COPY_SKILL, COPY_SCENES, VACATIONS, EVENT_CARDS,
     UNLOCKS, START_BASES, CHOICES, QUEST, RESEARCH, RECIPES, QUEST_MATS, RUMOR_COST, QUEST_ACCEPT_CHANCE, RUMOR_MISS, SEASON_BASES, SHOP_FURNACE, NAME_TRAIT_LIMIT,
     TOWN_REQUESTS, REQUEST_DEADLINE, REQUEST_BOARD, RANKS, TIERS, SMITH, HOME, FIDGET, SPECIAL_NOTES, LORD_ORDER, FOREST_FLOORS, BOARD_JOBS, BOARD_DEADLINE,
     BOARD_ACCEPT_CHANCE, TIDBITS, FOUND_JUNK, GIVEN_UP, WORKERS, ECONOMY,

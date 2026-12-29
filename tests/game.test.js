@@ -1081,3 +1081,46 @@ test('鍛冶の計画: 最高(10)は1週で打ちきれなくても、続きを�
   assert.strictEqual(G.poolCount(s, 'best'), 1, '次の週に続きを打って最高1');
   assert.strictEqual(G.poolCount(s, 'low'), 8, '余った3は次の回りの低3へ');
 });
+
+test('休みの行き先とイベント指示カード: 夏にクロが海で休むと「群れのクロの海」が1回だけ起きる', () => {
+  // 作者「休みにどこ行くか指定できて、バカンスとかイベントあっても良いね」「イベントごとに、絵や文書を指定するイベント指示カード」
+  const s = quiet(G.newGame(86));
+  s.money = 500;
+  assert.strictEqual(G.placeOpen(s, 'sea'), false, '春は海に行けない');
+  assert.match(G.setPlan(s, 'kuro', { action: 'rest', place: 'moon' }), /知らない行き先/);
+  assert.strictEqual(G.setPlan(s, 'kuro', { action: 'rest', place: 'sea', until: 'full' }), null);
+  G.getWorker(s, 'kuro').mood = 10;
+  G.endTurn(s);
+  assert.ok(s.log.some((l) => l.text.includes('海は今の季節は行けない。家で休んだ')));
+  assert.strictEqual(s.choice, null);
+  s.turn = 13; // 夏の初め
+  s.choice = null;
+  G.setPlan(s, 'kuro', { action: 'rest', place: 'sea', until: 'full' });
+  G.getWorker(s, 'kuro').mood = 10;
+  const money = s.money;
+  G.endTurn(s);
+  assert.ok(s.log.some((l) => l.text.startsWith('クロ: 海で休んだ(' + D.VACATIONS.sea.cost + '銀貨)')));
+  assert.strictEqual(s.choice, 'card:sea-kuro-crowd', 'カードは選ぶ場面として出る(自動はここで止まる)');
+  const c = G.choiceDef(s.choice);
+  assert.strictEqual(c.card.art.slot, 'sea-kuro-crowd');
+  assert.ok(c.card.lines.length >= 4);
+  const lots = s.lots.length;
+  assert.strictEqual(G.resolveChoice(s, 0), null);
+  assert.strictEqual(s.lots.length, lots + 1, '貝殻から珍しい素材');
+  assert.ok(s.log.some((l) => l.kind === 'choice' && l.text.includes('見たことのない素材')));
+  assert.ok(s.money < money + 50);
+  G.setPlan(s, 'kuro', { action: 'rest', place: 'sea', until: 'full' });
+  G.getWorker(s, 'kuro').mood = 10;
+  G.endTurn(s);
+  assert.notStrictEqual(s.choice, 'card:sea-kuro-crowd', '1回だけ');
+});
+
+test('イベント指示カード: カードの形がそろっている(足したカードもここで確かめる)', () => {
+  D.EVENT_CARDS.forEach((c) => {
+    assert.ok(c.id && c.title, '名前');
+    assert.ok(c.when && (!c.when.place || D.VACATIONS[c.when.place]), c.id + ': 行き先がある');
+    assert.ok(c.art && c.art.slot, c.id + ': 絵の枠');
+    assert.ok(Array.isArray(c.lines) && c.lines.length, c.id + ': 文の枠');
+    assert.ok(c.choices.length >= 1 && c.choices.every((o) => o.label && o.effect), c.id + ': 選択肢');
+  });
+});

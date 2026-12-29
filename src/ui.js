@@ -193,12 +193,25 @@
   function renderChoice() {
     if (!state.choice || state.over) return '';
     const c = G.choiceDef(state.choice);
-    let h = '<section class="box choice"><b>' + esc(c.who) + '</b>「' + esc(c.text) + '」<div class="row">';
+    let h = c.card ? cardHtml(c.card) : '<section class="box choice"><b>' + esc(c.who) + '</b>「' + esc(c.text) + '」<div class="row">';
     c.options.forEach((o, i) => {
       const err = G.canChoose(state, o);
       h += '<button data-act="choose" data-i="' + i + '"' + (err ? ' disabled' : '') + '>' + esc(o.label) + '</button>' + (err ? '<span class="muted">' + esc(err) + '</span>' : '');
     });
     return h + '</div><p class="muted">選ばずに進めると「' + esc(c.options[c.options.length - 1].label) + '」になる</p></section>';
+  }
+
+  // イベント指示カード: 絵の枠と文の枠。絵が届いていなければ仮の絵(クロを並べるだけ)
+  function cardHtml(card) {
+    const art = card.art || {};
+    let pic;
+    if (art.image) pic = '<img src="' + esc(art.image) + '" alt="' + esc(card.title) + '">';
+    else {
+      const n = (art.placeholder && art.placeholder.kuro) || 1;
+      pic = '<div class="crowd">' + Array.from({ length: n }, () => (S ? S.figure('kuro') : '')).join('') + '</div><p class="muted">絵の枠「' + esc(art.slot || card.id) + '」(仮の絵)</p>';
+    }
+    return '<section class="box choice card"><h3>' + esc(card.title) + '</h3><div class="art">' + pic + '</div>' +
+      card.lines.map((l) => '<p>' + esc(l) + '</p>').join('') + '<div class="row">';
   }
 
   // 依頼と工房の仕事を替える時の確かめ
@@ -296,6 +309,17 @@
         h += '<select data-act="lot" data-w="' + w.id + '">';
         lotGroups().forEach((g) => { h += '<option value="' + g.lot.id + '"' + (p.lotId === g.lot.id || g.ids.includes(p.lotId) ? ' selected' : '') + '>' + esc(g.name) + '(' + g.ids.length + ')</option>'; });
         h += '</select></div><p class="muted">同じ個性の素材を2週で1つ増やす。お菓子代' + D.COPY_COST + '銀貨と体力を使う</p>';
+      } else if (p.action === 'rest') {
+        // 休みの行き先(作者「休みにどこ行くか指定できて、バカンスとかイベントあっても良いね」)
+        h += '<select data-act="place" data-w="' + w.id + '">';
+        Object.keys(D.VACATIONS).forEach((k) => {
+          const v = D.VACATIONS[k];
+          const open = G.placeOpen(state, k);
+          h += '<option value="' + k + '"' + ((p.place || 'home') === k ? ' selected' : '') + (open ? '' : ' disabled') + '>' + v.name + (v.cost ? '(' + v.cost + '銀貨/週)' : '') + (open ? '' : '(' + v.seasons.join('・') + 'だけ)') + '</option>';
+        });
+        h += '</select></div>';
+        const pv = D.VACATIONS[p.place || 'home'];
+        if (pv && pv.moodPlus) h += '<p class="muted">' + pv.name + 'で休むと、体力が週に+' + pv.moodPlus + '多く戻る。何か起きるかもしれない</p>';
       } else {
         h += '</div>';
       }
@@ -1021,6 +1045,8 @@
       p.until = value;
     } else if (act === 'lot') {
       p.lotId = Number(value);
+    } else if (act === 'place') {
+      p.place = value;
     } else if (act === 'mat') {
       p.mats = G.planMats(p);
       p.mats[Number(i)] = value || null;

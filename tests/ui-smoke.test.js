@@ -6,11 +6,11 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 
-function boot() {
+function boot(preset) {
   const handlers = {};
   const timers = [];
   const app = { innerHTML: '', addEventListener: (t, f) => { handlers[t] = f; }, querySelector: () => null };
-  const store = {};
+  const store = Object.assign({}, preset || {});
   const window = {
     localStorage: { getItem: (k) => store[k] || null, setItem: (k, v) => { store[k] = v; } },
     scrollTo: () => {},
@@ -20,7 +20,7 @@ function boot() {
   window.window = window;
   window.document = { getElementById: () => app, querySelector: () => null };
   const ctx = vm.createContext(window);
-  ['data.js', 'game.js', 'stage.js', 'ui.js'].forEach((f) => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8'), ctx, { filename: f }));
+  ['events.js', 'data.js', 'game.js', 'stage.js', 'ui.js'].forEach((f) => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8'), ctx, { filename: f }));
   // チェックの欄は value に true/false を渡すと checked になる
   const el = (data, tag = 'BUTTON', value) => ({ tagName: tag, dataset: data, value, checked: value === true, closest() { return this; } });
   return {
@@ -337,4 +337,27 @@ test('鍛冶の計画: 打っている途中に変えると「次の回りから
   assert.strictEqual(savedOf(u).smithNext.master, null);
   assert.strictEqual(savedOf(u).smithProg.master, 0);
   assert.deepStrictEqual(savedOf(u).smithPlan.master, { low: 4, normal: 3 });
+});
+
+test('休みの行き先を選べて、カードは絵の枠と文の枠で出る', () => {
+  const u = boot();
+  u.change({ act: 'action', w: 'kuro' }, 'rest');
+  assert.match(u.app.innerHTML, /data-act="place" data-w="kuro"/);
+  assert.match(u.app.innerHTML, /<option value="sea" disabled>海\(20銀貨\/週\)\(夏だけ\)/, '春は選べない');
+  const G = u.ctx.KoboGame;
+  const s = savedOf(u);
+  s.turn = 13;
+  s.choice = 'card:sea-kuro-crowd';
+  u.store['kobo-game-proto-v5'] = JSON.stringify(s);
+  const v = boot(u.store);
+  assert.match(v.app.innerHTML, /<h3>群れのクロの海<\/h3>/);
+  assert.match(v.app.innerHTML, /絵の枠「sea-kuro-crowd」\(仮の絵\)/);
+  assert.strictEqual((v.app.innerHTML.match(/class="fig kuro"/g) || []).length >= 7, true, '仮の絵はクロを7人並べる');
+  assert.match(v.app.innerHTML, /貝殻をもらう/);
+  // 絵が届いたら、カードの image に名前を書くだけで差し替わる
+  v.ctx.KoboData.EVENT_CARDS[0].art.image = 'art/sea-kuro-crowd.png';
+  v.click({ act: 'tab', tab: 'workshop' });
+  assert.match(v.app.innerHTML, /<img src="art\/sea-kuro-crowd.png" alt="群れのクロの海">/);
+  v.ctx.KoboData.EVENT_CARDS[0].art.image = null;
+  assert.ok(G);
 });
