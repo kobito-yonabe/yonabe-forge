@@ -1348,3 +1348,33 @@ test('相手ごとのお金: 給料と税は領主、売上は市場、素材は
   assert.strictEqual(G.partyName('market'), '市場');
   assert.strictEqual(G.partyOf('行商人'), 'peddler');
 });
+
+test('お題の情報: 何もしなくても週に5%ずつ分かる。調べた分は先に進んだまま', () => {
+  const s = quiet(G.newGame(31));
+  s.quest.active = true;
+  const all = G.questPieces(null).length;
+  for (let i = 0; i < 6; i++) G.naturalStudy(s);
+  assert.strictEqual(s.quest.known.length, Math.floor(6 * D.QUEST_STUDY.naturalRate * all + 1e-9), '6週で3割');
+  s.quest.known = G.questPieces(null).slice(0, 4); // 調べて4つ分かっていれば
+  G.naturalStudy(s);
+  assert.strictEqual(s.quest.known.length, 4, '自然の分が追いつくまでは増えない');
+  for (let i = 0; i < 20; i++) G.naturalStudy(s);
+  assert.strictEqual(s.quest.known.length, all, '20週でぜんぶ(直前には分かる)');
+});
+
+test('お題の情報: ギルドに頼むと、1依頼で1つ必ず分かる', () => {
+  const s = openAll(G.newGame(32));
+  s.quest.active = true;
+  s.workers.forEach((w) => { w.mood = 100; });
+  const money = s.money;
+  assert.ok(G.askGuildStudy(s).ok);
+  assert.ok(G.askGuildStudy(s).ok);
+  assert.strictEqual(s.money, money - D.QUEST_STUDY.guildFee * 2);
+  const before = s.quest.known.length;
+  const nat = Math.floor((D.QUEST_STUDY.naturalRate) * G.questPieces(null).length + 1e-9);
+  G.endTurn(s);
+  assert.strictEqual(s.quest.known.length >= before + 2, true, '2つ頼んで2つ');
+  assert.ok(s.log.some((l) => l.text.includes('ギルドの調べ')));
+  assert.ok(nat >= 0);
+  assert.strictEqual(G.report(s).parties.find((p) => p.id === 'guild').paid, D.QUEST_STUDY.guildFee * 2);
+});

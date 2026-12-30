@@ -70,3 +70,6 @@ BOARD_ACCEPT_CHANCE,,0.3,仮(1週あたり)
 RUMOR_COST,,20,
 QUEST_ACCEPT_CHANCE,,0.45,お題の素材集めは受けてもらいやすい(仮、1週あたり)
 NAME_TRAIT_LIMIT,,3,
+QUEST_STUDY,naturalRate,0.05,何もしなくても、お題の分かる割合が週にこれだけ増える(作者「毎週5%ずつ増える」)。調べた分はそのまま先に進む
+QUEST_STUDY,guildFee,60,ギルドに調べを頼む代金(仮)。作者「ギルドに頼むと1依頼ごとに１つ中身がわかる」
+QUEST_STUDY,guildWeeks,1,頼んでから分かるまでの週(仮)

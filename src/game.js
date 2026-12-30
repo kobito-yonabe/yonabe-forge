@@ -385,6 +385,45 @@
     return null;
   }
 
+  // お題の情報は3本立て(作者 12/30「毎週5%ずつ増える」「ギルドに頼むと1依頼ごとに１つ中身がわかる」「いままで通り自分で調査もできる」)
+  // 自然に分かる: 分かった数が、週ごとに増える割合(全体×割合)より少なければ、足りない分が町の噂で分かる。調べた分は先に進んだまま
+  function naturalStudy(state) {
+    const q = state.quest;
+    if (!q.active || q.done || q.failed) return;
+    q.natural = Math.min(1, (q.natural || 0) + D.QUEST_STUDY.naturalRate);
+    const all = questPieces(null);
+    const target = Math.floor(q.natural * all.length + 1e-9);
+    // 乱数は使わない(選んだ行き方の分から順に)。乱数の流れを変えると、ほかの出来事まで変わってしまう
+    while (all.filter((p) => knows(state, p)).length < target) {
+      const left = questPieces(q.route).concat(all).filter((p) => !knows(state, p));
+      if (!left.length) break;
+      learn(state, left[0], '町の噂');
+    }
+  }
+  // ギルドに調べを頼む: 1依頼で1つ必ず分かる。分かるのは guildWeeks 週後
+  function askGuildStudy(state) {
+    const q = state.quest;
+    if (!state.unlocked.board) return { error: 'まだ掲示板がない' };
+    if (!q.active || q.done || q.failed) return { error: '調べることがない' };
+    const left = questPieces(null).filter((p) => !knows(state, p)).length - (q.guildAsks || []).length;
+    if (left <= 0) return { error: '分からない所は、もう全部頼んである' };
+    if (state.money < D.QUEST_STUDY.guildFee) return { error: 'お金が足りない' };
+    flow(state, 'guild', -D.QUEST_STUDY.guildFee, 'guild');
+    if (!q.guildAsks) q.guildAsks = [];
+    q.guildAsks.push({ due: state.turn + D.QUEST_STUDY.guildWeeks });
+    addLog(state, 'trade', 'ギルドに調べを頼んだ(' + D.QUEST_STUDY.guildFee + '銀貨、' + D.QUEST_STUDY.guildWeeks + '週で1つ分かる)');
+    return { ok: true };
+  }
+  function guildStudyTurn(state) {
+    const q = state.quest;
+    if (!q.guildAsks || !q.guildAsks.length) return;
+    q.guildAsks = q.guildAsks.filter((a) => {
+      if (a.due > state.turn + 1) return true; // 週の終わりに1週たつ。頼んだ週の終わりで1週
+      revealOne(state, 'ギルドの調べ');
+      return false;
+    });
+  }
+
   // ギルドで噂を聞く(1ターンに1回、外れもある)
   function hearRumor(state) {
     const q = state.quest;
@@ -1940,6 +1979,10 @@
       if (req && req.due - state.turn === 1) addLog(state, 'role', w.name + ': 後回しにしている' + requestDef(req.id).who + 'の依頼は、期限があと1ターン');
     });
 
+    // お題の情報: ギルドに頼んだ分と、自然に分かる分
+    guildStudyTurn(state);
+    naturalStudy(state);
+
     // お題の期日(27週目の開始まで)
     if (state.quest.active && !state.quest.done && !state.quest.failed && state.turn >= D.QUEST.deadline) {
       state.quest.failed = true;
@@ -2235,7 +2278,7 @@
     lotName, lotScore, lotKey, lotTags, toggleFavorite, isFavorite, recommendLots, previewMaterials, preferWorkshop, studyInfo, studyProgress, pieceName, pieceLevel, setNotForSale, sellSurplus, autoUsable, reservedFor,
     takeMaterial, addLot, autoTown, setSetting, ROLE_UNTIL, setNext, planLabel,
     nameTraits, hiddenTraits, salaryOf, buyShopFurnace,
-    recordWeek, historyCsv, report, FLOWS, openPlan, partyOf, partyName,
+    recordWeek, historyCsv, report, FLOWS, openPlan, partyOf, partyName, askGuildStudy, naturalStudy,
     checkUnlocks, checkJoins, nameTraits, traitRarity, traitLvOf, isUnlocked, choiceDef, cardDef, placeOpen, gatherLv, gatherOne, canChoose, resolveChoice,
     tierDef, tierIndex, minTierFor, planCap, smithPoints, smithCap, autoBuyCost, tierOpen, planEditable, nextPlanTurn, planUsed, planSeq, smithProgress, planDraft, applyNextNow, setSmithOrder, setSmithPlan, setJoint, bothSmithing, poolValue, poolCount, pointsAvail, usableTiers, takePoints, makeOrderCheck, makeItems, makeForRequest, makeRecipe, requestOrder, lordWorkOpen, lordBase, rankOf, rankIndexOf, offerLocked, rewardOf, refreshOffers, acceptRequest, kuroPick, addTownRequest,
   };

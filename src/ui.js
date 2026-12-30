@@ -808,6 +808,8 @@
     if (!state.unlocked.board) return h + '<p class="muted">まだ掲示板がない。</p>';
     if (state.quest.active && !state.quest.done && !state.quest.failed) {
       h += '<div class="row"><button data-act="rumor"' + (state.quest.rumorTurn === state.turn || state.money < D.RUMOR_COST ? ' disabled' : '') + '>酒場で噂を聞く(' + D.RUMOR_COST + '銀貨、1ターン1回)</button><span class="muted">お題の手がかりが聞けることがある</span></div>';
+      const asks = (state.quest.guildAsks || []).length;
+      h += '<div class="row"><button data-act="guild-study"' + (state.money < D.QUEST_STUDY.guildFee ? ' disabled' : '') + '>調べを頼む(' + D.QUEST_STUDY.guildFee + '銀貨)</button><span class="muted">1つ頼むと、' + D.QUEST_STUDY.guildWeeks + '週で必ず1つ分かる' + (asks ? '。頼んでいる分 ' + asks : '') + '。何もしなくても、週に' + Math.round(D.QUEST_STUDY.naturalRate * 100) + '%ずつ町の噂で分かっていく</span></div>';
     }
     const posted = state.board.find((b) => b.status === 'posted');
     if (posted) {
@@ -919,9 +921,9 @@
     if (r.bestWeekSales) rec.push('いちばん稼いだ週: ' + r.bestWeekSales.turn + '週目(売上と依頼で' + r.bestWeekSales.amount + '銀貨)');
     if (r.bestMoney) rec.push('いちばん持っていた銀貨: ' + r.bestMoney.amount + '(' + r.bestMoney.turn + '週目)');
     if (rec.length) h += '<p>' + rec.join('<br>') + '</p>';
-    // 相手ごとのお金(裏の記録。作者「どの所属にどれだけお金落としたまたはもらったかは裏でみえるように」)
+    // 相手ごとのお金(裏帳簿。作者「どの所属にどれだけお金落としたまたはもらったかは裏でみえるように」)
     if (rep.parties.length) {
-      h += '<details class="box"' + openAttr('parties') + '><summary>相手ごとのお金(裏の記録)</summary><table class="ledger"><tr><th>相手</th><th>もらった</th><th>払った</th></tr>';
+      h += '<details class="box"' + openAttr('parties') + '><summary>裏帳簿(相手ごとのお金)</summary><table class="ledger"><tr><th>相手</th><th>もらった</th><th>払った</th></tr>';
       rep.parties.forEach((p) => { h += '<tr><td>' + esc(p.name) + '</td><td class="good">' + (p.got ? '+' + p.got : '') + '</td><td class="bad">' + (p.paid ? '-' + p.paid : '') + '</td></tr>'; });
       h += '</table><p class="muted">税と給料は領主。素材・お菓子・店の品は町の店にまとめた(仮)</p></details>';
     }
@@ -1030,6 +1032,10 @@
     } else if (act === 'quest-deliver') {
       const r = G.deliverQuest(state);
       if (r.error) flash = r.error;
+      save();
+    } else if (act === 'guild-study') {
+      const r = G.askGuildStudy(state);
+      flash = r.error || 'ギルドに調べを頼んだ。' + D.QUEST_STUDY.guildWeeks + '週で1つ分かる';
       save();
     } else if (act === 'rumor') {
       const r = G.hearRumor(state);

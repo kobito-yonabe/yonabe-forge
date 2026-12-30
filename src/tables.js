@@ -103,7 +103,12 @@
       "BOARD_ACCEPT_CHANCE": 0.3,
       "RUMOR_COST": 20,
       "QUEST_ACCEPT_CHANCE": 0.45,
-      "NAME_TRAIT_LIMIT": 3
+      "NAME_TRAIT_LIMIT": 3,
+      "QUEST_STUDY": {
+        "naturalRate": 0.05,
+        "guildFee": 60,
+        "guildWeeks": 1
+      }
     },
     "WORKERS": [
       {

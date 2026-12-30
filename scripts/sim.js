@@ -63,7 +63,7 @@ console.log('こなした依頼(平均)', avg((s) => s.stats.requestsDone), ' �
 console.log('最後の銀貨(平均)', avg((s) => s.money), ' 最小', Math.min(...rows.map((s) => s.money)), ' 最大', Math.max(...rows.map((s) => s.money)));
 console.log('売り上げ(平均)', avg((s) => s.stats.sales), ' 納税', avg((s) => s.stats.taxed));
 console.log('作った数', avg((s) => s.stats.made), ' 改善', avg((s) => s.stats.improved), ' 納品', avg((s) => s.stats.delivered));
-console.log('物納達成', rows.filter((s) => s.lord.done).length + '/' + n);
+console.log('物納達成', rows.filter((s) => s.lord.done).length + '/' + n, ' お題達成', rows.filter((s) => s.quest.done).length + '/' + n, ' お題で分かった数(平均)', avg((s) => s.quest.known.length));
 console.log('あふれたターン(平均)', avg((s) => s.log.filter((l) => l.text.includes('あふれて')).length));
 console.log('評判(平均) 領主', avg((s) => s.rep.lord), ' 町', avg((s) => s.rep.town), ' 外', avg((s) => s.rep.outer));
 console.log('クロの腕(最後、平均)', avg((s) => G.skillOf(s.workers[1])), ' 工房主', avg((s) => G.skillOf(s.workers[0])));
