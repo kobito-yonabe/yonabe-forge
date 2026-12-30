@@ -177,5 +177,6 @@ details.traits { display: inline-block; }
 .trait small { margin-left: 3px; color: #8a7a60; }
 .trait.r-rare { border-color: #b86b1e; }
 .trait.r-super { border-color: #7a3fb8; background: #f3ecfb; }
-.trait.r-legend { border-color: #b8961e; background: #fbf6e2; }
+.trait.r-treasure { border-color: #b8961e; background: #fbf6e2; }
+.trait.r-legend { border-color: #b83a1e; background: #fbeae2; }
 .fig.neiro { width: 68px; height: 85px; }

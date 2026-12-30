@@ -77,16 +77,18 @@
     brittle: { name: '脆い', te: '脆くて', adj: '脆い', kind: 'bad', value: { home: -2, carry: -2, fight: -2 } },
     drafty: { name: '隙間風が吹く', te: '隙間風が吹いて', adj: '隙間風が吹く', kind: 'bad', value: { home: -2, carry: -1, fight: 0 } },
     hungry: { name: 'お腹が空く', te: 'お腹が空いて', adj: 'お腹が空く', kind: 'bad', value: { home: -1, carry: -1, fight: -1 } },
-    // スーパーレア: 領主の品(高のポイントで作った物納・お題の品)にだけ付く(作者「領主の依頼のアイテムのようなものスーパーレア」)
+    // 逸品(スーパーレア): 領主の品(高のポイントで作った物納・お題の品)にだけ付く(作者「領主の依頼のアイテムのようなものスーパーレア」)
     crest: { name: '紋章入り', te: '紋章入りで', adj: '紋章入りの', kind: 'good', value: { home: 1, carry: 1, fight: 2 }, noun: true, rarity: 'super' },
   };
   // 個性のレア度(作者「丈夫とかのノーマルと、焔みたいなレア、領主の依頼のアイテムのようなものスーパーレア、国宝級のものレジェンダリー」)。
-  // rarity が無い個性はノーマル。試作はスーパーレアまで(レジェンダリーは名前だけ)
+  // 名前は職人の目利きの言葉(12/30、作者「1で」): 並 → 上物 → 逸品 → 国宝級 → 伝説級。
+  // rarity が無い個性は並。試作は逸品まで(国宝級・伝説級は名前だけ)
   const RARITIES = {
-    normal: { name: 'ノーマル', rank: 0 },
-    rare: { name: 'レア', rank: 1 },
-    super: { name: 'スーパーレア', rank: 2 },
-    legend: { name: 'レジェンダリー', rank: 3 },
+    normal: { name: '並', rank: 0 },
+    rare: { name: '上物', rank: 1 },
+    super: { name: '逸品', rank: 2 },
+    treasure: { name: '国宝級', rank: 3 },
+    legend: { name: '伝説級', rank: 4 },
   };
   const BAD_TRAITS = ['brittle', 'drafty', 'hungry'];
 

@@ -1214,7 +1214,7 @@
       if (tierDef(chk.tier).lordOnly) {
         item.forLord = true;
         item.notes.push('領主の品');
-        // スーパーレアの個性「紋章入り」(作者「今回は依頼用のスーパーレアまで」)
+        // 逸品の個性「紋章入り」(作者「今回は依頼用のスーパーレアまで」)
         if (!item.traits.includes('crest')) { item.traits.push('crest'); item.name = itemName(item); }
       }
       state.items.push(item);

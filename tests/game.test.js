@@ -268,12 +268,14 @@ test('市場で売れるのは1ターンに決まった数まで', () => {
 test('名前に出す特性は3つまで。レア度が高い順、同じなら品質(Lv)が高い順。4つ目からは詳細で', () => {
   // 作者「名前は個性を全部出すよりレア度が高く、同じレア度の場合は品質が高いもの優先に３つまでつく、4つ目以降はアイテムの詳細見ないとわからない」
   const item = { base: 'sword', mats: ['iron'], traits: ['sturdy', 'light', 'heavy', 'flame', 'hungry'], traitLv: { heavy: 3, hungry: 2 } };
-  assert.deepStrictEqual(G.nameTraits(item), ['heavy', 'flame', 'hungry'], '焔(レア)、重いLv3、お腹が空くLv2');
+  assert.deepStrictEqual(G.nameTraits(item), ['heavy', 'flame', 'hungry'], '焔(上物)、重いLv3、お腹が空くLv2');
   assert.deepStrictEqual(G.hiddenTraits(item), ['sturdy', 'light']);
   assert.strictEqual(G.itemName(item), '鉄でできた、重くてお腹が空く焔の剣');
   const lord = { base: 'sword', mats: ['iron'], traits: ['sturdy', 'light', 'warm', 'crest'] };
-  assert.strictEqual(G.traitRarity('crest').name, 'スーパーレア');
-  assert.ok(G.nameTraits(lord).includes('crest'), 'スーパーレアは必ず名前に出る');
+  assert.strictEqual(G.traitRarity('crest').name, '逸品', '目利きの言葉: 並・上物・逸品・国宝級・伝説級');
+  assert.strictEqual(G.traitRarity('flame').name, '上物');
+  assert.strictEqual(G.traitRarity('sturdy').name, '並');
+  assert.ok(G.nameTraits(lord).includes('crest'), '逸品は必ず名前に出る');
 });
 
 test('季節で依頼が変わる: 春は鍋・煉瓦・炉、夏は剣・鎧・外套が出やすい', () => {
@@ -1207,7 +1209,7 @@ test('クロは経験を共有する: 工房主のポイントを使うと、ク
   assert.ok(Math.abs(k.exp - before - 4 * 3 * D.SMITH.expPerPoint * D.SMITH.kuroShare) < 1e-9);
 });
 
-test('領主の品(高のポイント)には、スーパーレアの個性「紋章入り」が付く', () => {
+test('領主の品(高のポイント)には、逸品の個性「紋章入り」が付く', () => {
   const s = openAll(G.newGame(94));
   s.money = 9999;
   s.pool = [{ owner: 'master', tier: 'good', n: 2, turn: 1 }];
