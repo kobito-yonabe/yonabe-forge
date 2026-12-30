@@ -71,6 +71,10 @@
       outgoing: [],
       log: [],
       stats: { made: 0, sold: 0, sales: 0, taxed: 0, improved: 0, delivered: 0, requestsDone: 0, names: [] },
+      // 週ごとの記録(作者「毎週の金額やレベル、最高売り上げ金額などCSVかしとくと、最後にレポート出せたり」)
+      history: [],
+      week: newWeek(),
+      records: newRecords(),
     };
     Object.keys(D.BASES).forEach((b) => { s.demand[b] = 1; });
     addLog(s, 'event', '領主の使い: 「北の封印のことは、いずれ話す。まずは腕を見せてもらおう」');
@@ -106,6 +110,7 @@
       state.nextPlans[d.id] = null;
       state.held[d.id] = null;
       addLog(state, 'event', d.name + 'がお手伝いに来た。家事と採取ならできる(鍛冶はできない)。最初は採取');
+      mark(state, 'join', d.name + 'がお手伝いに来た');
     });
   }
   function checkUnlocks(state) {
@@ -115,8 +120,101 @@
       state.unlockedIds.push(r.id);
       r.apply(state);
       addLog(state, 'unlock', '新しく: ' + D.UNLOCKS[r.id].text);
+      mark(state, 'unlock', D.UNLOCKS[r.id].text);
       state.log[state.log.length - 1].unlock = r.id;
     });
+  }
+
+  // ---- 週ごとの記録と、終わった後のレポート ----
+  // flow の種類。入り(+)と出(-)のどちらにもなるものがある(出来事・ギルドの払い戻し)
+  const FLOWS = [
+    ['sell', '市場の売上'], ['request', '依頼の報酬'], ['lord', '領主の報奨'], ['salary', '給料'], ['event', '出来事'],
+    ['tax', '税'], ['materials', '素材'], ['snack', 'お菓子代'], ['rest', '休み(旅行・探索)'], ['guild', 'ギルド(依頼料・噂)'], ['shop', '店の品'], ['copy', '複製'],
+  ];
+  function newWeek() { return { flow: {}, made: 0, bestQuality: -1, bestRarity: -1, marks: [] }; }
+  function newRecords() { return { bestSale: null, bestWeekSales: null, bestMoney: null, firstRarity: {} }; }
+  function flow(state, kind, amount) {
+    state.money += amount;
+    if (!state.week) state.week = newWeek();
+    state.week.flow[kind] = (state.week.flow[kind] || 0) + amount;
+  }
+  // 節目(工房の歩みに出す)
+  function mark(state, kind, text) {
+    if (!state.week) state.week = newWeek();
+    state.week.marks.push({ kind, text });
+  }
+  function noteSale(state, price, name) {
+    const r = state.records || (state.records = newRecords());
+    if (!r.bestSale || price > r.bestSale.amount) r.bestSale = { amount: price, turn: state.turn, name };
+  }
+  function noteMade(state, item) {
+    const wk = state.week || (state.week = newWeek());
+    wk.made++;
+    wk.bestQuality = Math.max(wk.bestQuality, qualityIndex(item.quality));
+    const rank = Math.max(0, ...item.traits.map((t) => traitRarity(t).rank));
+    wk.bestRarity = Math.max(wk.bestRarity, rank);
+    const r = state.records || (state.records = newRecords());
+    item.traits.forEach((t) => {
+      const id = (D.TRAITS[t] && D.TRAITS[t].rarity) || 'normal';
+      if (id === 'normal' || r.firstRarity[id]) return;
+      r.firstRarity[id] = { turn: state.turn, name: item.name };
+      mark(state, 'rarity', 'はじめての' + D.RARITIES[id].name + ': ' + item.name);
+    });
+    if (item.quality === 'special' && !r.firstSpecial) { r.firstSpecial = { turn: state.turn, name: item.name }; mark(state, 'special', 'はじめての特別: ' + item.name); }
+  }
+  // 週の終わりに1行残す
+  function recordWeek(state) {
+    const wk = state.week || newWeek();
+    const income = Object.values(wk.flow).filter((v) => v > 0).reduce((a, v) => a + v, 0);
+    const spend = Object.values(wk.flow).filter((v) => v < 0).reduce((a, v) => a + v, 0);
+    const skills = {};
+    const gather = {};
+    state.workers.forEach((w) => { skills[w.id] = skillOf(w); gather[w.id] = gatherLv(w); });
+    const sales = (wk.flow.sell || 0) + (wk.flow.request || 0);
+    const row = {
+      turn: state.turn, season: seasonOf(state.turn).name, money: state.money, income, spend: -spend, flow: Object.assign({}, wk.flow),
+      skills, gather, made: wk.made,
+      bestQuality: wk.bestQuality >= 0 ? D.QUALITIES[wk.bestQuality].id : null,
+      bestRarity: wk.bestRarity >= 0 ? (Object.keys(D.RARITIES).find((k) => D.RARITIES[k].rank === wk.bestRarity) || null) : null,
+      sales, rep: Object.assign({}, state.rep), rank: rankOf(state), marks: wk.marks.slice(),
+    };
+    if (!state.history) state.history = [];
+    state.history.push(row);
+    const r = state.records || (state.records = newRecords());
+    if (sales > 0 && (!r.bestWeekSales || sales > r.bestWeekSales.amount)) r.bestWeekSales = { amount: sales, turn: state.turn };
+    if (!r.bestMoney || state.money > r.bestMoney.amount) r.bestMoney = { amount: state.money, turn: state.turn };
+    state.week = newWeek();
+    return row;
+  }
+  // 週の記録を CSV に(表計算で開ける)
+  function csvCell(v) { const t = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; }
+  function historyCsv(state) {
+    const ids = D.WORKERS.map((w) => w.id);
+    const name = (id) => D.WORKERS.find((w) => w.id === id).name;
+    const head = ['週', '季節', '所持金', '入り', '出']
+      .concat(FLOWS.map((f) => f[1]))
+      .concat(ids.map((id) => name(id) + 'の腕'), ids.map((id) => name(id) + 'の採取'))
+      .concat(['作った数', '最高品質', '最高レア度', '売上', '領主の信頼', '町の声', '外の評判', 'ランク', '節目']);
+    const rows = (state.history || []).map((h) => [h.turn, h.season, h.money, h.income, h.spend]
+      .concat(FLOWS.map((f) => h.flow[f[0]] || 0))
+      .concat(ids.map((id) => (h.skills[id] === undefined ? '' : h.skills[id])), ids.map((id) => (h.gather[id] === undefined ? '' : h.gather[id])))
+      .concat([h.made, h.bestQuality ? D.QUALITIES[qualityIndex(h.bestQuality)].name : '', h.bestRarity ? D.RARITIES[h.bestRarity].name : '', h.sales, h.rep.lord, h.rep.town, h.rep.outer, h.rank, h.marks.map((m) => m.text).join(' / ')]));
+    return [head].concat(rows).map((r) => r.map(csvCell).join(',')).join('\n') + '\n';
+  }
+  // 収支の帳面と工房の歩み
+  function report(state) {
+    const hist = state.history || [];
+    const totals = {};
+    hist.forEach((h) => Object.keys(h.flow).forEach((k) => { totals[k] = (totals[k] || 0) + h.flow[k]; }));
+    const lines = FLOWS.map(([id, label]) => ({ id, label, amount: totals[id] || 0 })).filter((l) => l.amount !== 0);
+    const income = lines.filter((l) => l.amount > 0).reduce((a, l) => a + l.amount, 0);
+    const spend = -lines.filter((l) => l.amount < 0).reduce((a, l) => a + l.amount, 0);
+    const steps = [];
+    hist.forEach((h) => h.marks.forEach((m) => steps.push({ turn: h.turn, kind: m.kind, text: m.text })));
+    return {
+      weeks: hist.length, startMoney: D.ECONOMY.startMoney, money: state.money, income, spend, lines,
+      records: state.records || newRecords(), steps,
+    };
   }
 
   function isUnlocked(state, id) { return (state.unlockedIds || []).includes(id); }
@@ -154,6 +252,9 @@
     // 前の保存は、資料室と複製の解放が無い。条件に合えば次のターンに開く
     if (state.unlocked.copy === undefined) state.unlocked.copy = false;
     if (state.unlocked.library === undefined) state.unlocked.library = false;
+    if (!state.history) state.history = [];
+    if (!state.week) state.week = newWeek();
+    if (!state.records) state.records = newRecords();
     return state;
   }
 
@@ -265,7 +366,7 @@
     if (!q.active) return { error: 'まだ聞くことがない' };
     if (q.rumorTurn === state.turn) return { error: '今ターンはもう聞いた' };
     if (state.money < D.RUMOR_COST) return { error: 'お金が足りない' };
-    state.money -= D.RUMOR_COST;
+    flow(state, 'guild', -D.RUMOR_COST);
     q.rumorTurn = state.turn;
     if (rand(state) < 0.5) {
       const p = revealOne(state, 'ギルドの噂');
@@ -299,7 +400,8 @@
     if (!route) return { error: 'どちらかの行き方の品を全部作ってから' };
     q.done = true;
     q.doneRoute = route;
-    state.money += D.QUEST.reward;
+    flow(state, 'lord', D.QUEST.reward);
+    mark(state, 'quest', 'お題「' + D.QUEST.title + '」を果たした');
     state.rep.lord = clamp(state.rep.lord + 10);
     state.rep.outer = clamp(state.rep.outer + 5);
     addLog(state, 'event', '領主: 「' + D.QUEST.routes[route].name + 'で行くか。よく揃えた」お題を果たした。' + D.QUEST.reward + '銀貨、領主の信頼+10、外の評判+5');
@@ -488,7 +590,7 @@
         state.items.filter((x) => x.base === b && autoUsable(state, x)).sort((a, z) => itemValue(a) - itemValue(z)).slice(0, e.give[b]).forEach((x) => takeItem(state, x.id, c.who + 'に渡した'));
       });
     }
-    if (e.money) state.money += e.money;
+    if (e.money) flow(state, 'event', e.money);
     if (e.mats) Object.keys(e.mats).forEach((m) => { state.materials[m] = (state.materials[m] || 0) + e.mats[m]; });
     if (e.kuroMood) { const k = getWorker(state, 'kuro'); k.mood = Math.max(0, Math.min(100, k.mood + e.kuroMood)); }
     if (e.masterMood) { const m = getWorker(state, 'master'); m.mood = Math.max(0, Math.min(100, m.mood + e.masterMood)); }
@@ -1181,7 +1283,7 @@
     if (chk.error) return chk;
     if (Object.keys(chk.lack).length) {
       Object.keys(chk.lack).forEach((m) => { state.materials[m] = (state.materials[m] || 0) + chk.lack[m]; });
-      state.money -= chk.buy;
+      flow(state, 'materials', -chk.buy);
       addLog(state, 'trade', (order.by === 'kuro' ? 'クロが' : '') + '素材を買い足した: ' + Object.keys(chk.lack).map((m) => D.MATERIALS[m].name + '×' + chk.lack[m]).join('、') + '(' + chk.buy + '銀貨' + (order.buyRate > 1 ? '、割高' : '') + ')');
     }
     const line = Object.assign({}, order, { tier: chk.tier, extra: chk.extra });
@@ -1219,6 +1321,7 @@
       }
       state.items.push(item);
       made.push(item);
+      noteMade(state, item);
       state.stats.made++;
       if (state.stats.names.length < 200) state.stats.names.push(item.name);
     }
@@ -1318,10 +1421,11 @@
     const before = state.lastSkills;
     state.lastSkills = now;
     if (!before) return;
-    const up = state.workers.filter((w) => now[w.id] > (before[w.id] || 0));
+    const up = state.workers.filter((w) => before[w.id] !== undefined && now[w.id] > before[w.id]);
     if (!up.length) return;
     state.planOpen = state.turn;
     addLog(state, 'event', up.map((w) => w.name + 'の腕が' + now[w.id] + 'に上がった').join('、') + '。このターンは鍛冶の計画を見直せる');
+    up.forEach((w) => mark(state, 'skill', w.name + 'の腕が' + now[w.id] + 'に'));
   }
 
   // 特別が近づくとクロがそわそわ。倉があふれそうな時も言う
@@ -1343,7 +1447,7 @@
     if (!m) return '知らない素材';
     const cost = m.price * n;
     if (state.money < cost) return 'お金が足りない';
-    state.money -= cost;
+    flow(state, 'materials', -cost);
     state.materials[mat] = (state.materials[mat] || 0) + n;
     return null;
   }
@@ -1367,10 +1471,11 @@
     return item;
   }
 
-  function earn(state, amount) {
+  function earn(state, amount, kind) {
     // 売り上げの1割は自動で納税(決定)
     const tax = Math.round(amount * D.ECONOMY.taxRate);
-    state.money += amount - tax;
+    flow(state, kind || 'sell', amount);
+    flow(state, 'tax', -tax);
     state.stats.sales += amount;
     state.stats.taxed += tax;
     return tax;
@@ -1385,7 +1490,8 @@
     state.soldThisTurn++;
     const price = sellPrice(state, item);
     takeItem(state, id, '市場で' + price + '銀貨で売った');
-    const tax = earn(state, price);
+    const tax = earn(state, price, 'sell');
+    noteSale(state, price, item.name);
     state.demand[item.base] = Math.max(0.4, (state.demand[item.base] || 1) - D.ECONOMY.demandDrop);
     state.stats.sold++;
     if (item.traits.includes('cheap')) state.rep.town = clamp(state.rep.town + 1);
@@ -1401,7 +1507,7 @@
     if (state.shopFurnaceSold) return 'もう売り切れ';
     if (!state.unlocked.bases.includes('furnace')) return 'まだ店に並んでいない';
     if (state.money < f.price) return 'お金が足りない';
-    state.money -= f.price;
+    flow(state, 'shop', -f.price);
     state.shopFurnaceSold = true;
     const item = { id: state.nextItemId++, base: 'furnace', mats: f.mats.slice(), traits: f.traits.slice(), quality: f.quality, made: state.turn, notes: ['店で買った'] };
     item.name = itemName(item);
@@ -1538,8 +1644,8 @@
     const reward = Math.round((req.reward || rewardOf(def, req.urgent)) * (fine ? 1.2 : 1));
     const before = rankIndexOf(state);
     state.stats.requestsDone = (state.stats.requestsDone || 0) + 1;
-    if (rankIndexOf(state) > before) addLog(state, 'unlock', '工房のランクが' + rankOf(state) + 'に上がった。上のランクの依頼が受けられる');
-    const tax = earn(state, reward);
+    if (rankIndexOf(state) > before) { addLog(state, 'unlock', '工房のランクが' + rankOf(state) + 'に上がった。上のランクの依頼が受けられる'); mark(state, 'rank', '工房のランクが' + rankOf(state) + 'に上がった'); }
+    const tax = earn(state, reward, 'request');
     state.rep.town = clamp(state.rep.town + (def.town || 2) + (fine ? 1 : 0));
     state.requests = state.requests.filter((r) => r.id !== reqId);
     state.stats.delivered += items.length;
@@ -1572,7 +1678,8 @@
     const done = Object.keys(D.LORD_ORDER.needs).every((b) => lord.delivered[b] >= D.LORD_ORDER.needs[b]);
     if (done) {
       lord.done = true;
-      state.money += D.LORD_ORDER.reward; // 報奨は売り上げではないので税なし(仮)
+      flow(state, 'lord', D.LORD_ORDER.reward); // 報奨は売り上げではないので税なし(仮)
+      mark(state, 'lord', '領主の物納を果たした');
       state.salaryBonus = D.LORD_ORDER.salaryUp; // 物納を果たすと、その場で給料が上がる
       state.rep.lord = clamp(state.rep.lord + 10 + lord.extra);
       state.rep.outer = clamp(state.rep.outer + 2);
@@ -1622,7 +1729,7 @@
       lent = takeItem(state, lendItemId, '冒険者に持たせた');
       if (!lent) return '持たせる品がない';
     }
-    state.money -= job.fee;
+    flow(state, 'guild', -job.fee);
     state.board.push({ job: jobId, posted: state.turn, due: state.turn + D.BOARD_DEADLINE, status: 'posted', lent });
     addLog(state, 'board', '掲示板に「' + job.text + '」を貼った(' + job.fee + '銀貨)' + (lent ? '。持たせる品: ' + lent.name : ''));
     return null;
@@ -1758,7 +1865,7 @@
       } else if (state.turn >= b.due) {
         b.status = 'expired';
         const job = findJob(state, b.job);
-        state.money += job.fee;
+        flow(state, 'guild', job.fee);
         if (b.lent) state.items.push(b.lent);
         addLog(state, 'board', '「' + job.text + '」は誰も受けなかった。依頼料は戻った');
       }
@@ -1766,8 +1873,8 @@
 
     // お金の出入り
     const salary = salaryOf(state);
-    state.money += salary;
-    state.money -= D.ECONOMY.snackCost;
+    flow(state, 'salary', salary);
+    flow(state, 'snack', -D.ECONOMY.snackCost);
     addLog(state, 'money', '給料' + salary + '銀貨、クロのお菓子代' + D.ECONOMY.snackCost + '銀貨');
 
     // 町の自動は期日の判定より先に。期日のターンに作り終えた物も納められる
@@ -1798,6 +1905,7 @@
       state.quest.failed = true;
       state.rep.lord = clamp(state.rep.lord - 10);
       addLog(state, 'event', '領主: 「北へ出す者たちは、道具なしで発った」お題は果たせなかった。領主の信頼-10');
+      mark(state, 'quest', 'お題を果たせなかった');
     }
 
     // 相場は少しずつ戻る
@@ -1808,13 +1916,16 @@
         state.lord.failed = true;
         state.rep.lord = clamp(state.rep.lord - 15);
         addLog(state, 'event', '領主: 「物納が揃っていない。次はないぞ」');
+        mark(state, 'lord', '物納が揃わなかった');
       }
+      recordWeek(state);
       state.over = true;
       addLog(state, 'event', '夏が終わった。試作はここまで');
       return { over: true };
     }
 
     checkUnlocks(state);
+    recordWeek(state);
     state.turn++;
     state.soldThisTurn = 0;
     const se = seasonOf(state.turn);
@@ -1840,7 +1951,7 @@
       else if (place !== 'home' && state.money < v.cost) { addLog(state, 'work', w.name + ': ' + v.name + 'のお金が足りない。自宅で休んだ'); place = 'home'; }
       if (place === 'home') addLog(state, 'work', w.name + ': ' + (plan.reason ? plan.reason + '、' : '') + '休んだ' + (w.id === 'kuro' ? '。……お菓子、うまい' : ''));
       else {
-        state.money -= v.cost;
+        flow(state, 'rest', -v.cost);
         w.mood = Math.max(0, Math.min(100, w.mood + v.moodPlus));
         const flavor = { sea: '。……しょっぱい', spa: '。……ぽかぽか', forest: '。……どんぐり拾った', town: '。……屋台のにおい' }[place] || '';
         addLog(state, 'work', w.name + ': ' + v.name + (v.trip ? '(工房は閉めた)' : '') + (v.cost ? '(' + v.cost + '銀貨)' : '') + (w.id === 'kuro' ? flavor : ''));
@@ -1982,6 +2093,7 @@
   function finishItem(state, w, item, made) {
     state.items.push(item);
     made.push(item);
+    noteMade(state, item);
     w.exp++;
     state.stats.made++;
     if (state.stats.names.length < 200) state.stats.names.push(item.name);
@@ -1997,7 +2109,7 @@
     const lot = state.lots.find((l) => l.id === lotId);
     if (!lot) { addLog(state, 'work', 'クロ: ……元の素材が無い'); return false; }
     if (state.money < D.COPY_COST) { addLog(state, 'work', 'クロ: ……お菓子が買えない。複製できない'); return false; }
-    state.money -= D.COPY_COST;
+    flow(state, 'copy', -D.COPY_COST);
     addLot(state, lot.mat, lot.extra, lot.lv);
     const scene = Math.floor(rand(state) * D.COPY_SCENES.length);
     addLog(state, 'copy', D.COPY_SCENES[scene].replace('{x}', lotName(lot)) + '(お菓子代' + D.COPY_COST + '銀貨)');
@@ -2081,6 +2193,7 @@
     lotName, lotScore, lotKey, lotTags, toggleFavorite, isFavorite, recommendLots, previewMaterials, preferWorkshop, studyInfo, studyProgress, pieceName, pieceLevel, setNotForSale, sellSurplus, autoUsable, reservedFor,
     takeMaterial, addLot, autoTown, setSetting, ROLE_UNTIL, setNext, planLabel,
     nameTraits, hiddenTraits, salaryOf, buyShopFurnace,
+    recordWeek, historyCsv, report, FLOWS,
     checkUnlocks, checkJoins, nameTraits, traitRarity, traitLvOf, isUnlocked, choiceDef, cardDef, placeOpen, gatherLv, gatherOne, canChoose, resolveChoice,
     tierDef, tierIndex, minTierFor, planCap, smithPoints, smithCap, autoBuyCost, tierOpen, planEditable, nextPlanTurn, planUsed, planSeq, smithProgress, planDraft, applyNextNow, setSmithOrder, setSmithPlan, setJoint, bothSmithing, poolValue, poolCount, pointsAvail, usableTiers, takePoints, makeOrderCheck, makeItems, makeForRequest, makeRecipe, requestOrder, lordWorkOpen, lordBase, rankOf, rankIndexOf, offerLocked, rewardOf, refreshOffers, acceptRequest, kuroPick, addTownRequest,
   };

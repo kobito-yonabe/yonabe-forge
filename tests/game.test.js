@@ -1246,3 +1246,37 @@ test('ねいろのお手伝い: 途中から来て、家事と採取ができる
   assert.ok(s.log.some((l) => l.text.startsWith('ねいろ: 家事をした')));
   assert.ok(s.home >= home - D.HOME.decay);
 });
+
+test('週ごとの記録: 1週1行、お金の出入りの合計が所持金と合う、CSVで書き出せる', () => {
+  const s = G.newGame(11);
+  for (let i = 0; i < D.TOTAL_TURNS; i++) {
+    if (s.choice) G.resolveChoice(s, 0);
+    G.endTurn(s);
+  }
+  assert.strictEqual(s.history.length, D.TOTAL_TURNS);
+  assert.deepStrictEqual(s.history.map((h) => h.turn), Array.from({ length: D.TOTAL_TURNS }, (_, i) => i + 1));
+  const r = G.report(s);
+  assert.strictEqual(r.startMoney + r.income - r.spend, s.money, '帳面の出入りと所持金が合わない');
+  assert.strictEqual(s.history[s.history.length - 1].money, s.money);
+  const csv = G.historyCsv(s).trim().split('\n');
+  assert.strictEqual(csv.length, D.TOTAL_TURNS + 1);
+  assert.match(csv[0], /^週,季節,所持金,入り,出,市場の売上/);
+  // ねいろが来た週は節目に残る。来たばかりの腕は「上がった」に数えない
+  const join = D.WORKERS.find((w) => w.id === 'neiro').joinTurn;
+  const marks = r.steps.filter((x) => x.turn === join).map((x) => x.text);
+  assert.ok(marks.includes('ねいろがお手伝いに来た'), marks.join(' / '));
+  assert.ok(!r.steps.some((x) => x.text.startsWith('ねいろの腕が')));
+});
+
+test('記録: いちばん高く売れた品が残る', () => {
+  const s = openAll(G.newGame(5));
+  const a = G.makeItem(s, 'pot', ['iron', 'wood'], [], 40);
+  const b = G.makeItem(s, 'sword', ['iron', 'wood'], [], 60);
+  s.items.push(a, b);
+  const ra = G.sellItem(s, a.id);
+  const rb = G.sellItem(s, b.id);
+  const best = Math.max(ra.price, rb.price);
+  assert.strictEqual(s.records.bestSale.amount, best);
+  assert.strictEqual(s.week.flow.sell, ra.price + rb.price);
+  assert.strictEqual(s.week.flow.tax, -(ra.tax + rb.tax));
+});

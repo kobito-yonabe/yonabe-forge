@@ -69,6 +69,21 @@ test('画面が描けて、28ターン目まで進んで終わりの画面が出
   const saved = JSON.parse(u.store['kobo-game-proto-v5']);
   assert.strictEqual(saved.over, true);
   assert.ok(saved.stats.made > 0);
+  // 歩み: 週ごとの線と節目、収支の帳面
+  assert.strictEqual(saved.history.length, 28);
+  assert.match(u.app.innerHTML, /「歩み」のタブ/);
+  u.click({ act: 'tab', tab: 'history' });
+  assert.match(u.app.innerHTML, /工房の歩み/);
+  assert.strictEqual((u.app.innerHTML.match(/<figure class="chart">/g) || []).length, 3);
+  assert.match(u.app.innerHTML, /class="step"/);
+  assert.match(u.app.innerHTML, /収支の帳面/);
+  assert.match(u.app.innerHTML, /data-act="history-csv"/);
+});
+
+test('歩みのタブは、記録が無いうちはそう言う', () => {
+  const u = boot();
+  u.click({ act: 'tab', tab: 'history' });
+  assert.match(u.app.innerHTML, /まだ記録が無い/);
 });
 
 test('描き直しても、開いた畳みは開いたまま', () => {

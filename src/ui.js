@@ -15,7 +15,7 @@
   // 依頼と工房の仕事を替える時の確かめ(作者「工房優先でよい？って聞く」「2回目以降確認不要のチェック」)
   let ask = null;
   // 自動の間に押せるのは、止める・速さ・見る所の切り替えだけ(作者「自動で動いてるときはボタン押せない」)
-  const AUTO_OK = ['pause', 'tab', 'lib', 'lot-filter'];
+  const AUTO_OK = ['pause', 'tab', 'lib', 'lot-filter', 'history-csv'];
   const newTabs = new Set(); // 新しく出来るようになった物があるタブ
   const openPanels = new Set(); // 描き直しても、開いた畳みは開いたままにする
   function openAttr(key) { return ' data-key="' + key + '"' + (openPanels.has(key) ? ' open' : ''); }
@@ -55,7 +55,7 @@
     save();
   }
 
-  const TABS = [['workshop', '工房'], ['smith', '鍛冶'], ['store', '倉庫'], ['recipes', '資料室'], ['town', '町'], ['guild', 'ギルド'], ['manor', '領主の館']];
+  const TABS = [['workshop', '工房'], ['smith', '鍛冶'], ['store', '倉庫'], ['recipes', '資料室'], ['town', '町'], ['guild', 'ギルド'], ['manor', '領主の館'], ['history', '歩み']];
 
   function load() {
     try {
@@ -165,6 +165,7 @@
     else if (tab === 'guild') h += renderGuild();
     else if (tab === 'recipes') h += renderLibrary();
     else if (tab === 'store') h += renderStore();
+    else if (tab === 'history') h += renderHistory();
     else h += renderManor();
     h += '</section>';
     const lack = G.shortage(state, state.plans);
@@ -856,6 +857,75 @@
     return h;
   }
 
+  // ---- 歩み: 週ごとの線と節目、収支の帳面(作者「CIVのクリア後のグラフ」「一部軌跡を表示してくれる」) ----
+  const LINE_COLORS = ['#7a4b1e', '#1f5f8a', '#2f6b2f', '#a3361b'];
+  function lineChart(title, series, hist, steps) {
+    const W = 560, H = 140, L = 40, R = 8, T = 14, B = 20;
+    const n = hist.length;
+    const vals = series.reduce((a, s) => a.concat(s.values.filter((v) => v !== undefined)), []);
+    let lo = Math.min(0, ...vals), hi = Math.max(1, ...vals);
+    if (hi === lo) hi = lo + 1;
+    const x = (i) => L + (n <= 1 ? 0 : (i * (W - L - R)) / (n - 1));
+    const y = (v) => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+    let g = '<figure class="chart"><figcaption>' + esc(title) + '</figcaption><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(title) + '">';
+    g += '<line class="axis" x1="' + L + '" y1="' + y(lo) + '" x2="' + (W - R) + '" y2="' + y(lo) + '"/>';
+    g += '<text class="tick" x="' + (L - 4) + '" y="' + (y(hi) + 4) + '" text-anchor="end">' + Math.round(hi) + '</text>';
+    g += '<text class="tick" x="' + (L - 4) + '" y="' + (y(lo) + 4) + '" text-anchor="end">' + Math.round(lo) + '</text>';
+    g += '<text class="tick" x="' + L + '" y="' + (H - 4) + '">' + hist[0].turn + '週</text>';
+    g += '<text class="tick" x="' + (W - R) + '" y="' + (H - 4) + '" text-anchor="end">' + hist[n - 1].turn + '週</text>';
+    steps.forEach((st) => {
+      const i = hist.findIndex((h) => h.turn === st.turn);
+      if (i < 0) return;
+      g += '<line class="step" x1="' + x(i) + '" y1="' + T + '" x2="' + x(i) + '" y2="' + y(lo) + '"><title>' + st.turn + '週目: ' + esc(st.texts.join(' / ')) + '</title></line>';
+      g += '<circle class="step-dot" cx="' + x(i) + '" cy="' + (T - 6) + '" r="6"/><text class="step-n" x="' + x(i) + '" y="' + (T - 2) + '" text-anchor="middle">' + st.n + '</text>';
+    });
+    series.forEach((s, k) => {
+      const pts = s.values.map((v, i) => (v === undefined ? null : x(i) + ',' + y(v))).filter(Boolean);
+      if (pts.length) g += '<polyline fill="none" stroke="' + LINE_COLORS[k % LINE_COLORS.length] + '" stroke-width="2" points="' + pts.join(' ') + '"/>';
+    });
+    g += '</svg><div class="legend">' + series.map((s, k) => '<span><i style="background:' + LINE_COLORS[k % LINE_COLORS.length] + '"></i>' + esc(s.name) + '</span>').join('') + '</div></figure>';
+    return g;
+  }
+  function renderHistory() {
+    const hist = state.history || [];
+    if (!hist.length) return '<h2>工房の歩み</h2><p class="muted">まだ記録が無い。1週進めると、週の終わりに1行ずつ残る。</p>';
+    const rep = G.report(state);
+    // 節目は週ごとにまとめて番号を振る(線の上の印と、下の一覧が同じ番号)
+    const steps = [];
+    rep.steps.forEach((st) => {
+      const last = steps[steps.length - 1];
+      if (last && last.turn === st.turn) last.texts.push(st.text);
+      else steps.push({ turn: st.turn, texts: [st.text], n: steps.length + 1 });
+    });
+    const workers = D.WORKERS.filter((w) => hist.some((h) => h.skills[w.id] !== undefined));
+    let h = '<h2>工房の歩み<span class="muted">(' + hist.length + '週分)</span></h2>';
+    h += lineChart('銀貨', [{ name: '所持金', values: hist.map((x) => x.money) }], hist, steps);
+    h += lineChart('腕', workers.map((w) => ({ name: w.name, values: hist.map((x) => x.skills[w.id]) })), hist, steps);
+    h += lineChart('評判', [{ name: '領主の信頼', values: hist.map((x) => x.rep.lord) }, { name: '町の声', values: hist.map((x) => x.rep.town) }, { name: '外の評判', values: hist.map((x) => x.rep.outer) }], hist, steps);
+    h += '<ol class="steps">' + steps.map((st) => '<li value="' + st.n + '"><b>' + st.turn + '週目</b> ' + st.texts.map(esc).join('。') + '</li>').join('') + '</ol>';
+    h += '<h2>収支の帳面</h2><table class="ledger"><tr><th>項目</th><th>銀貨</th></tr>';
+    h += '<tr><td>はじめの所持金</td><td>' + rep.startMoney + '</td></tr>';
+    rep.lines.forEach((l) => { h += '<tr><td>' + esc(l.label) + '</td><td class="' + (l.amount < 0 ? 'bad' : 'good') + '">' + (l.amount > 0 ? '+' : '') + l.amount + '</td></tr>'; });
+    h += '<tr><th>入り / 出</th><th>+' + rep.income + ' / -' + rep.spend + '</th></tr><tr><th>いまの所持金</th><th>' + rep.money + '</th></tr></table>';
+    const r = rep.records;
+    const rec = [];
+    if (r.bestSale) rec.push('いちばん高く売れた品: ' + esc(r.bestSale.name) + '(' + r.bestSale.amount + '銀貨、' + r.bestSale.turn + '週目)');
+    if (r.bestWeekSales) rec.push('いちばん稼いだ週: ' + r.bestWeekSales.turn + '週目(売上と依頼で' + r.bestWeekSales.amount + '銀貨)');
+    if (r.bestMoney) rec.push('いちばん持っていた銀貨: ' + r.bestMoney.amount + '(' + r.bestMoney.turn + '週目)');
+    if (rec.length) h += '<p>' + rec.join('<br>') + '</p>';
+    h += '<div class="row"><button data-act="history-csv">記録をCSVで保存</button><span class="muted">週ごとの1行(お金の出入り・腕・採取・作った数・評判・節目)。表計算で開ける</span></div>';
+    return h;
+  }
+  function downloadText(name, text) {
+    if (typeof document === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL) { flash = 'この画面では保存できない'; return; }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 0);
+  }
+
   function renderEnd() {
     const st = state.stats;
     const names = st.names.slice().sort((a, b) => b.length - a.length).slice(0, 5);
@@ -864,6 +934,7 @@
     h += '<p>お題「' + esc(D.QUEST.title) + '」は' + (state.quest.done ? '果たした(' + esc(D.QUEST.routes[state.quest.doneRoute].name) + ')' : '果たせなかった') + '</p>';
     h += '<p>評判 領主' + state.rep.lord + '・町' + state.rep.town + '・外' + state.rep.outer + '。物納は' + (state.lord.done ? '果たした' : '揃わなかった') + '。南の森は' + state.forest.reached + '階まで</p>';
     h += '<p><b>長い名前の品</b><br>' + names.map(esc).join('<br>') + '</p>';
+    h += '<p>「歩み」のタブに、収支の帳面と工房の歩み(週ごとの線と節目)がある。</p>';
     h += '<p class="muted">また作りたくなったら、領主の館の「はじめから」。</p></section>';
     return h;
   }
@@ -936,6 +1007,8 @@
     } else if (act === 'pause') {
       stopAuto();
       flash = '止めた。工房で役割を変えたり、次の仕事を予約したりできる';
+    } else if (act === 'history-csv') {
+      downloadText('kobo-history.csv', '\uFEFF' + G.historyCsv(state));
     } else if (act === 'tab') {
       tab = el.dataset.tab;
       newTabs.delete(tab);
