@@ -20,7 +20,7 @@ function boot(preset) {
   window.window = window;
   window.document = { getElementById: () => app, querySelector: () => null };
   const ctx = vm.createContext(window);
-  ['items.js', 'events.js', 'data.js', 'game.js', 'stage.js', 'ui.js'].forEach((f) => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8'), ctx, { filename: f }));
+  ['tables.js', 'events.js', 'data.js', 'game.js', 'stage.js', 'ui.js'].forEach((f) => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'src', f), 'utf8'), ctx, { filename: f }));
   // チェックの欄は value に true/false を渡すと checked になる
   const el = (data, tag = 'BUTTON', value) => ({ tagName: tag, dataset: data, value, checked: value === true, closest() { return this; } });
   return {

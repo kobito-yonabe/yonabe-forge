@@ -221,28 +221,38 @@
 
 → 1ターン=1週にしたあと(12/30 03:32、30回ずつ、1週に腕×1.5、余りは次の回りへ): 半月の版(main 7270f9e)と比べると、自分で選ぶ 1,866→2,791、クロに任せる 1,843→2,054、作って売るだけ 1,887→2,637、休むだけ 420→420。作った数は 91→126、工房主の腕は最後に 5→6。増えた分の元は2つ。1つは余った腕を次の回りへ回すこと(遊び手は計画を見直さないので、半月の版では腕が上がった分を捨てていた。週の版に「半月の計画の量で頭打ち」を仮に入れると作った数は91で同じ)。もう1つは市場で、売るのが週ごとに分かれて相場が戻る間ができるため(作った数が同じでも、売るだけは2,224)
 
-## アイテムのデータ
+## ゲームの表(データ)
 
-素材・個性・レア度・基本形・神話級は `data/items/*.csv` が正本。表計算で開いて直せる(Excel なら UTF-8 で読み込む)。直したら作り直す。
+表にできる物は `data/tables/*.csv` が正本。表計算で開いて直せる(Excel なら UTF-8 で読み込む)。直したら作り直す。
 
 ```sh
-node scripts/build-items.js           # CSV から src/items.js を作る(src/items.js は手で直さない)
-node scripts/build-items.js --check   # CSV と src/items.js がずれていないか(npm run check でも見る)
-node scripts/build-items.js --release # 売る版の名前(release_name)を表示名にして作る
+node scripts/build-tables.js           # CSV から src/tables.js を作る(src/tables.js は手で直さない)
+node scripts/build-tables.js --check   # CSV と src/tables.js がずれていないか(npm run check でも見る)
+node scripts/build-tables.js --release # 売る版の名前(release_name)を表示名にして作る
 ```
 
-- 1行目が列の名前。いくつも並べる所は `|` で区切る。素材の枠の「なし」は `-`
-- `id` は英小文字・数字・`-` で、表の中で重ならない。ゲームの中では id で指す
-- `name` はいまの表示名。`release_name`(神話級の表)は売る版で差し替える名前で、空なら name のまま
-- 抜け・id の重なり・無い個性や素材は、作る時とテストで止まる
+- 1行目が列の名前。いくつも並べる所は `|` で区切る。素材の枠の「なし」は `-`。どの表にも note(メモ)の列がある
+- `id` は英小文字・数字・`-` で、表の中で重ならない。表どうしは id でつなぐ
+- 抜け・id の重なり・つながりの切れ(無い個性・素材・依頼主・カードを指す)は、作る時とテストで止まる
 
-| 表 | 列 |
-| --- | --- |
-| materials.csv | id, name, price(店の買い値), traits(持っている個性), random_traits(採取で付くことがある個性), note |
-| traits.csv | id, name, te(続ける形), adj(名詞の前の形), kind(good/mixed/bad), home・carry・fight(場面ごとの良し悪し), noun(yes=名詞), rarity, note |
-| rarities.csv | id, name, rank, casual(ゆるい表示、案), in_proto(yes=試作で使う), note |
-| bases.csv | id, name, scene(home/carry/fight), price, level(low/normal), slot1, slot2(素材の枠), override(その物でだけ変わる良し悪し 例 `flammable:-3`), note |
-| mythic.csv | id, name, release_name, does(できること), ending(つながる結末の道: seal/defeat/endure/money/dragon), note。案で、試作ではまだ使わない |
+| 表 | 中身 | 主な列 |
+| --- | --- | --- |
+| heroes.csv | 主人公(工房主・クロ・ねいろ) | id, name, skill, join_turn(来る週), can(できる役割) |
+| adventurers.csv | 冒険者 | id, name, job |
+| townsfolk.csv | 町の人 | id, name |
+| organizations.csv | 有力組織 | id, name, reputation(lord/town/outer) |
+| materials.csv | 素材 | id, name, price, traits, random_traits |
+| products.csv | 成果物。kind=base は作れる基本形、mythic は神話級(案) | id, kind, name, release_name, scene, price, level, slot1, slot2, override, does, ending |
+| requests.csv | 依頼。kind=town は町の依頼、gather はギルドに出す素材集め | id, kind, who, client(依頼主の id), text, base, count, traits, no_traits, reward, town, tier, rank, material, fee |
+| traits.csv | 個性 | id, name, te, adj, kind, home, carry, fight, noun, rarity |
+| rarities.csv | 個性のレア度 | id, name, rank, casual(ゆるい表示、案), in_proto |
+| events.csv | イベント(長文)のカード | id, title, place, who, season, once, chance, art_slot, art_note, art_image, placeholder_kuro |
+| event_lines.csv | カードの文 | event, order, text |
+| event_choices.csv | カードの選択肢 | event, order, label, result, effect(例 `money:-5 kuroMood:10`) |
+| short_events.csv | 汎用イベント(短文)。group で使う所が決まる | id, group, kind, text, fact, flag |
+| tuning.csv | 数字の調整(お金・鍛冶・採取・家事・掲示板・調べもの・確率など) | group, key, value。key の `.` は入れ子、key が空なら group そのものが1つの値 |
+
+コードの中に残したもの(しくみと切り離せない): 品質と鍛冶ポイントの段階、ランク、解放の条件、領主の物納とお題・レシピ、選ぶ場面(効き目が入れ子)、森の階、休みの行き先、暦。
 
 ## テスト
 
@@ -258,16 +268,16 @@ npm test
 yonabe-forge/
 ├── README.md        # この文書
 ├── package.json     # テストと手元の配信だけ。追加パッケージなし
-├── data/items/      # アイテム系の表(CSV、正本)
+├── data/tables/     # ゲームの表(CSV、正本)
 ├── src/
 │   ├── index.html
-│   ├── items.js     # data/items から作ったもの(手で直さない)
+│   ├── tables.js    # data/tables から作ったもの(手で直さない)
 │   ├── style.css
-│   ├── data.js      # 依頼・森・鍛冶などの表(数値は仮)。アイテム系は items.js から
+│   ├── data.js      # 依頼・森・鍛冶などの表(数値は仮)。表にできる物は tables.js から
 │   ├── game.js      # しくみ(画面に依らない)
 │   ├── stage.js     # 工房の様子(仮の絵と動き)。本物の絵はここを差し替える
 │   └── ui.js        # 画面
 ├── scripts/sim.js   # 釣り合いを見る道具
-├── scripts/build-items.js # CSV → src/items.js
+├── scripts/build-tables.js # CSV → src/tables.js
 └── tests/
 ```

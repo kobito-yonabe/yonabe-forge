@@ -1,0 +1,10 @@
+id,kind,name,release_name,scene,price,level,slot1,slot2,override,does,ending,note
+sword,base,剣,,fight,40,normal,iron|stone,-|wood|fur|straw,,,,
+armor,base,鎧,,fight,50,normal,iron|fur,-|fur|wood|straw,,,,
+pot,base,鍋,,home,20,low,iron|stone,-|wood|straw,flammable:-3,,,
+cloak,base,外套,,carry,30,low,fur|straw,-|fur|straw|wood,drafty:-3 flammable:-2,,,
+brick,base,煉瓦,,home,14,low,stone,-|straw|wood,flammable:-3,,,
+furnace,base,炉,,home,60,normal,stone|iron,-|stone|iron|wood,flammable:3,,,
+honyaku-cognac,mythic,翻訳コニャック,,,,,,,,飲むと神でも悪魔でも竜でも話が通じる(未成年飲酒だめ絶対),dragon,案。パロディ名。売る前に元ネタとの距離を見直す
+muteki-barrier,mythic,無敵バリア,,,,,,,,「バリア」の一言で何でも通さなくなる,endure,案
+muteki-sword,mythic,無敵ソード,,,,,,,,何でも切れる剣。地面に置くとどこまでも切り裂く。最下層で隠し部屋、火口に投げると溶岩が奥底まで沈む,defeat,案

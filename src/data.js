@@ -11,14 +11,16 @@
   ];
   const TOTAL_TURNS = 28;
 
-  // アイテム系(素材・個性・レア度・基本形・神話級)は data/items/*.csv が正本。src/items.js はそこから作る(12/30、作者「アイテム系はDB作って管理しときたい」)
-  const ITEMS = (typeof module !== 'undefined' && module.exports) ? require('./items.js') : root.KoboItems;
+  // 表にできる物(主人公・冒険者・町の人・有力組織・素材・成果物・依頼・個性・イベント・短い文・数字の調整)は data/tables/*.csv が正本。
+  // src/tables.js はそこから作る(12/30、作者「アイテム系はDB作って管理しときたい」「システムと切り離せないものは中に」)
+  const T = (typeof module !== 'undefined' && module.exports) ? require('./tables.js') : root.KoboTables;
+  const N = T.TUNING; // 数字の調整(data/tables/tuning.csv)
   // 素材5種(仕様書5章の例から)。price は店の買い値
-  const MATERIALS = ITEMS.MATERIALS;
+  const MATERIALS = T.MATERIALS;
 
   // 採取した素材に付くことがある、ランダムな個性(作者「アイテム固有の個性とランダムな個性」)。値は仮
-  const MAT_RANDOM = ITEMS.MAT_RANDOM;
-  const COPY_COST = 15; // クロの素材の複製に使うお菓子代(銀貨、仮。1つにつき)。2週で1つ。やる気も使う
+  const MAT_RANDOM = T.MAT_RANDOM;
+  const COPY_COST = N.COPY_COST; // クロの素材の複製に使うお菓子代(銀貨、仮。1つにつき)。2週で1つ。やる気も使う
   // 選ぶ休み(作者「休むは自宅で休む(へとへとの場合はこれ)、工房占めて旅行(全員)、森を探索、町を探索みたいにして、休みながらなにかイベント起こせるとよい」)。
   // 体力が尽きた時の休みは、いつも自宅。trip は工房を閉めて全員で行く。費用と体力は仮
   const VACATIONS = {
@@ -29,40 +31,26 @@
     town: { name: '町を探索', seasons: null, cost: 5, moodPlus: -5 },
   };
   // 採取の腕(作者「採取は採取レベル作りましょうか」「採取の量と質が変わる。素材の個性にもLvをつける 丈夫Lv1とか それが上がりやすくなる」)。仮
-  const GATHER = {
-    expPerLv: 6, // 採取の腕が1上がる経験(拾った数で増える)
-    lotChanceUp: 0.05, // 腕1ごとに個性が付く割合が上がる(上限0.9)
-    lv2Chance: 0.15, // 腕1ごとに、個性がLv2になる割合(上限0.6)
-    lv3Chance: 0.05, // 腕1ごとに、個性がLv3になる割合(上限0.25)
-    maxTraitLv: 3,
-    traitLvScore: 3, // 個性Lv1つにつき、品質の数が上がる(困った個性は下がる)
-    traitLvBonus: 0.05, // 個性Lv1つにつき、評価額が上がる割合
-  };
-  // イベント指示カード(src/events.js)。カードを足せば出来事が増える
-  const EVENT_CARDS = ((typeof module !== 'undefined' && module.exports) ? require('./events.js') : (root.KoboEvents || { cards: [] })).cards;
-  const COPY_SKILL = 2; // 複製が解放されるクロの腕(仮)。作者「複製はクロのスキルが上がってからかな」
+  const GATHER = N.GATHER;
+  // イベント指示カード(data/tables/events.csv ほか)。カードを足せば出来事が増える
+  const EVENT_CARDS = T.EVENT_CARDS;
+  const COPY_SKILL = N.COPY_SKILL; // 複製が解放されるクロの腕(仮)。作者「複製はクロのスキルが上がってからかな」
   // 複製の場面。毎回どれか1つ(作者「アイテムを持ってるクロがポンって分裂して2人とも同じの持ってる」「とんかん叩いてたら同じものができてる」)
-  const COPY_SCENES = [
-    '{x}を抱えたクロが、ポンと2人に分かれた。……2人とも同じのを持ってる。少ししたら1人に戻った',
-    'クロがとんかん叩いてたら、いつのまにか{x}がもう1つできてた',
-    'クロが{x}をじっと見て、目をつぶった。……開けたら2つになってた',
-    'お菓子をかじりながら{x}を撫でてたら、隣に同じのが転がってた',
-    'クロが{x}を桶に入れて、ふたをして、3回振った。……2つ出てきた',
-  ];
-  const LOT_CHANCE = 0.6; // 採取した素材にランダムな個性が付く確率(仮)
+  const COPY_SCENES = T.SHORT['copy-scene'];
+  const LOT_CHANCE = N.LOT_CHANCE; // 採取した素材にランダムな個性が付く確率(仮)
 
   // 個性(特性)。te は続ける形、adj は名詞の前の形。kind: good=良い、mixed=物と場面で変わる、bad=困った
   // value は場面ごとの良し悪し(home=家・町、carry=持ち歩き、fight=戦う)。紋章入り(逸品)は領主の品にだけ付く
-  const TRAITS = ITEMS.TRAITS;
+  const TRAITS = T.TRAITS;
   // 個性のレア度。名前は職人の目利きの言葉(12/30、作者「1で」): 並 → 上物 → 逸品 → 国宝級 → 伝説級(→ 隠しの神話級、案)。
   // rarity が無い個性は並。試作は逸品まで(nameOnly は名前だけ)。casual はゆるい表示(クロのひとこと、案)
-  const RARITIES = ITEMS.RARITIES;
+  const RARITIES = T.RARITIES;
   // 神話級の品(案、試作ではまだ使わない)
-  const MYTHIC = ITEMS.MYTHIC;
-  const BAD_TRAITS = ['brittle', 'drafty', 'hungry'];
+  const MYTHIC = T.MYTHIC;
+  const BAD_TRAITS = Object.keys(T.TRAITS).filter((t) => T.TRAITS[t].kind === 'bad'); // 困った個性(traits.csv の kind が bad)
 
   // 基本形6つ(仕様書16章)。slots は素材の枠。null は「なし」を選べる。level は難しさ。override は、その物でだけ良し悪しが変わる特性
-  const BASES = ITEMS.BASES;
+  const BASES = T.BASES;
 
   // 品質4段階と引き継げる特性の数(仕様書5章、決定)。mult は評価額の倍率(仮)。12/29 鍛冶ポイントの段階に合わせて、上の段階ほど1ポイントあたりが少し得になるようにした
   const QUALITIES = [
@@ -84,69 +72,21 @@
     { id: 'best', name: '最高', cost: 10, quality: 'best', only: 'master', needSkill: 6 }, // 工房主だけ。腕6から(仮)
     { id: 'special', name: '特別', cost: 20, quality: 'special', joint: true, needSkill: 4 }, // 二人がかりで専念。クロの腕4から(仮)
   ];
-  const SMITH = {
-    pointsPerSkill: 1.5, // 腕1 = 1週に1.5(半月で腕×3。作者「鍛治ポイントは腕✖3くらいが良さそう」は半月の時の値。「一月単位で見るとあまり変わらないつもり」)
-    kuroCap: 5, // クロは一人だと半月で10が限度(作者)。1週で5
-    tiredRate: 0.6, // 体力30未満の時に貯まる割合(仮)
-    poolCap: 60, // 倉に貯めておけるポイントの上限(低1・普3…で数える。仮)。あふれた分は消える
-    expPerPoint: 0.15, // 使った時に入る経験(1ポイントの重さあたり、仮)。貯めるだけでは入らない
-    kuroShare: 0.25, // 工房主のポイントを使った時、クロにもこの割合の経験が入る(作者「クロは経験が共有されるから増えるとインフレ的に成長する」「クロの鍛治ポイントが少ないからなかなか腕が上がらない」。仮)
-    extraBonus: 0.08, // 1個に足したポイント1つで上がる評価額の割合(仮)
-    extraMax: 3, // 1個に足せるポイント(仮)
-    skillBonus: 0.02, // 貯めた人の腕1つで上がる評価額の割合(仮)
-    autoBuyRate: 1.25, // クロに任せた時、足りない素材を勝手に買ってくる割高(作者「多少高くつくので、利益は減る」、値は仮)
-    startPool: { master: { low: 4, normal: 2 } }, // 始めから倉にある分(10)。作者「開始時点で鍛治ポイントは10くらい」
-    startPlan: { master: { low: 3, normal: 2 }, kuro: { low: 3 } }, // 最初の季節の計画(腕×3に合わせた)
-    recipeTier: 'good', // お題の品は高のポイントで作る
-    recipeCost: 1,
-  };
+  const SMITH = N.SMITH;
   // 家事(作者「高いと部屋が綺麗になって、美味しいもの食べれて体力消費が減る」)。値は仮
-  const HOME = { start: 50, chores: 20, decay: 4, clean: 60, workSave: 0.5, restPlus: 5 }; // 週にして半分
+  const HOME = N.HOME; // 週にして半分
   // クロのそわそわ(特別が近い・特別がある・倉があふれそう)
-  const FIDGET = {
-    near: ['……特別、もうすぐ貯まる。そわそわする', '……今日は、変なのができそうな気がする'],
-    ready: ['……特別のポイント、使わないの？ 何か作りたい', '……特別、倉で光ってる。気になる'],
-    full: ['……倉のポイント、そろそろあふれる', '……貯めすぎ。使おう'],
-  };
-  const SPECIAL_NOTES = ['……なんでできたか、分からない', '……どこの時代の物だろう', '……もう一回は、たぶん無理', '……叩いてたら、勝手にこうなった'];
+  const FIDGET = { near: T.SHORT['fidget-near'], ready: T.SHORT['fidget-ready'], full: T.SHORT['fidget-full'] };
+  const SPECIAL_NOTES = T.SHORT['special-note'];
 
   // 炉の特性から、最高品質の時に上乗せされる工具の特性
   const FURNACE_TOOL_TRAIT = { flammable: 'flame', fireproof: 'fireproof', sturdy: 'sturdy' };
 
   // 町の人の小さな依頼(仮)。traits は必須、noTraits は付いていたらだめ
-  const TOWN_REQUESTS = [
-    { id: 'inn-pot', who: '宿屋のおかみ', text: '焦げつかない鍋がほしいの。', base: 'pot', count: 1, traits: ['fireproof'], reward: 60 },
-    { id: 'woodcutter', who: '木こり', text: '山で動きやすい外套がいる。', base: 'cloak', count: 1, traits: ['light'], reward: 70 },
-    { id: 'gatekeeper', who: '門番', text: 'へこまない鎧を頼む。', base: 'armor', count: 1, traits: ['sturdy'], reward: 120 },
-    { id: 'baker', who: 'パン屋', text: 'もっと火のまわりがいい炉にしたくて。', base: 'furnace', count: 1, traits: ['flammable'], reward: 140 },
-    { id: 'carpenter', who: '大工', text: '火事に強い煉瓦を5個。', base: 'brick', count: 5, traits: ['fireproof'], reward: 100 },
-    { id: 'rookie', who: '新米の冒険者', text: '振り回せる軽い剣がほしいです。', base: 'sword', count: 1, traits: ['light'], reward: 90 },
-    { id: 'shepherd', who: '羊飼い', text: '夜番のときに温かい外套があると助かる。', base: 'cloak', count: 1, traits: ['warm'], reward: 80 },
-    { id: 'kid', who: '近所の子ども', text: 'なんでもいいから、剣!', base: 'sword', count: 1, traits: [], reward: 30, town: 4 },
-    { id: 'tavern', who: '酒場の主人', text: '安い鍋を3つ。客がすぐ落とすんだ。', base: 'pot', count: 3, traits: ['cheap'], reward: 60 },
-    { id: 'nightwatch', who: '夜警', text: '温かくて軽い外套。贅沢は言わない……いや言ってるか。', base: 'cloak', count: 1, traits: ['warm', 'light'], reward: 130 },
-    { id: 'old-couple', who: '老夫婦', text: '隙間風の入らない煉瓦を3つ。', base: 'brick', count: 3, traits: [], noTraits: ['drafty'], reward: 70, town: 3 },
-    { id: 'smith-rival', who: '通りの鍛冶屋', text: 'うちじゃ作れない、焔の剣を見てみたい。', base: 'sword', count: 1, traits: ['flame'], reward: 200, rank: 'B' },
-    { id: 'garrison', who: '詰所の隊長', text: '見回り用に、丈夫な鎧を3つ。', base: 'armor', count: 3, traits: ['sturdy'], tier: 'normal', rank: 'B' },
-    { id: 'inn-big', who: '宿屋のおかみ', text: '新しい台所に、火に強い鍋を6つ。', base: 'pot', count: 6, traits: ['fireproof'], rank: 'B' },
-    { id: 'merchant-guild', who: '商人組合', text: '外の町に見せる、しっかりした外套を2つ。', base: 'cloak', count: 2, traits: ['warm'], tier: 'normal', rank: 'A' },
-    // ここから下は伏線。試作の14ターンでは、まず届かない
-    { id: 'north-fort', who: '北の砦', text: '凍える夜でも火の消えない炉を。', base: 'furnace', count: 1, traits: ['warm', 'fireproof'], tier: 'best', rank: 'S' },
-    { id: 'royal-knight', who: '王都の騎士団長', text: '竜の炎も通さない鎧を、1領だけ。', base: 'armor', count: 1, traits: ['fireproof', 'sturdy'], tier: 'best', rank: 'S' },
-  ];
-  const REQUEST_DEADLINE = 10; // 仮: 受けてから10週以内。急ぎでない依頼は待ってくれる(前の4ターン=8週より長め)
+  const TOWN_REQUESTS = T.TOWN_REQUESTS;
+  const REQUEST_DEADLINE = N.REQUEST_DEADLINE; // 仮: 受けてから10週以内。急ぎでない依頼は待ってくれる(前の4ターン=8週より長め)
   // 依頼の掲示板(12/29 決定、仕様書18章)。作者「たくさんの中から選ぶ方式」「全部受けることは最初から無理な数」
-  const REQUEST_BOARD = {
-    size: 7, // 掲示板に並ぶ数(仮)
-    stay: 6, // 受けなければ、この数の週で剥がれる(仮)
-    perTurn: 1, // 1週に新しく貼られる数(仮)。すぐ作れるので、貼られる速さで依頼の数を抑える
-    limit: 3, // 同時に受けられる数(仮)
-    urgentChance: 0.2, // 緊急依頼になる割合(仮)
-    urgentDeadline: 4, // 緊急は4週(1ヶ月)。作者「緊急以来みたいなかたちで１ヶ月で作ってくれ」
-    urgentRate: 1.5, // 緊急の報酬の倍率(仮)
-    margin: 1.3, // 品の値打ちに乗せる割合(仮)。市場で売るより得
-    traitPrice: 15, // 欲しい特性1つの上乗せ(仮)
-  };
+  const REQUEST_BOARD = N.REQUEST_BOARD;
   // 工房のランク。依頼をこなした数で上がる(仮)。上のランクの依頼は鍵付きで見える(作者「Sランクにならないと受けられない」)
   const RANKS = [
     { id: 'C', done: 0 },
@@ -172,7 +112,7 @@
   const SHOP_FURNACE = { price: 250, quality: 'good', mats: ['stone', 'iron'], traits: ['flammable', 'sturdy', 'fireproof'] };
 
   // 名前に出す特性の数(ねいろの案)
-  const NAME_TRAIT_LIMIT = 3;
+  const NAME_TRAIT_LIMIT = N.NAME_TRAIT_LIMIT;
 
   // 南の森の外周1〜10階(仕様書11章)。drop はその階から取れる素材
   const FOREST_FLOORS = [];
@@ -183,37 +123,19 @@
   }
 
   // 掲示板に出せる依頼(仮)
-  const BOARD_JOBS = [
-    { id: 'wood', text: '木を4つ集めてほしい', material: 'wood', count: 4, fee: 30 },
-    { id: 'straw', text: '藁を5つ集めてほしい', material: 'straw', count: 5, fee: 20 },
-    { id: 'fur', text: '毛皮を3つ集めてほしい(3階より奥)', material: 'fur', count: 3, fee: 50 },
-    { id: 'deep', text: '外周の奥を探ってほしい', material: null, count: 0, fee: 60 },
-  ];
-  const BOARD_DEADLINE = 8; // 仮(週): 期日までに誰も受けないこともある
-  const BOARD_ACCEPT_CHANCE = 0.3; // 仮(1週あたり)
+  const BOARD_JOBS = T.BOARD_JOBS;
+  const BOARD_DEADLINE = N.BOARD_DEADLINE; // 仮(週): 期日までに誰も受けないこともある
+  const BOARD_ACCEPT_CHANCE = N.BOARD_ACCEPT_CHANCE; // 仮(1週あたり)
 
   // 報告の小ネタ(仕様書11章の4種)。effect はゲームへの小さな効き目
-  const TIDBITS = [
-    { kind: '手がかり', text: 'ここの狼は寒さに強いようだ。毛皮もそうかもしれない。', effect: { fact: '南の森の狼の毛皮は温かい(確定)' } },
-    { kind: '手がかり', text: '大猪は火を嫌って逃げていった。', effect: { fact: '大猪は焔に弱い。焔の品を持たせると奥まで行ける' } },
-    { kind: '不穏', text: '盗賊が最近アイテムをちょろまかしている気がする。', effect: { thief: true } },
-    { kind: '伝承', text: 'かつて立派な盾を持った旅人が、外周の10階で力尽きたらしい。', effect: { fact: '外周10階に古い宝があるらしい' } },
-    { kind: '人間関係', text: '最近、僧侶と賢者の距離感が近い。', effect: {} },
-    { kind: '人間関係', text: '戦士が工房の鍋を褒めていた。料理番らしい。', effect: {} },
-    { kind: '手がかり', text: '木の精は乾いた藁を怖がる……らしい。', effect: { fact: '木の精は藁の品を嫌う(真偽不明)' } },
-  ];
+  const TIDBITS = T.SHORT.tidbit;
 
   // 「諦めたもの」と拾い物の名前(仮)
-  const FOUND_JUNK = ['穴の空いた鍋', '古びた弁当箱', '石ころ(たぶん)', '鳥の羽', 'ほつれた手袋', '誰かの地図の切れ端'];
-  const GIVEN_UP = ['錆びた立派そうな剣', '重すぎる宝箱の中身', '光る石(鑑定できず)', '古い兜', '大猪の牙ひと抱え'];
+  const FOUND_JUNK = T.SHORT['found-junk'];
+  const GIVEN_UP = T.SHORT['given-up'];
 
   // 工房の2人(仕様書4章: 序盤は工房主の方が上手)
-  const WORKERS = [
-    { id: 'master', name: '工房主', skill: 3 },
-    { id: 'kuro', name: 'クロ', skill: 1 },
-    // ねいろのお手伝い(作者「途中でねいろがお手伝いにくる。鍛冶はできないが家事と採取はできる」)。来る週は仮
-    { id: 'neiro', name: 'ねいろ', skill: 1, joinTurn: 9, can: ['chores', 'gather', 'rest'] },
-  ];
+  const WORKERS = T.WORKERS;
 
   // 出来ることが増える(仮)。条件は game.js の UNLOCK_RULES
   const UNLOCKS = {
@@ -249,11 +171,7 @@
 
   // 調べもの(作者「難易度設定して、サイコロ振って少しずつ蓄積する」)。
   // 毎ターン サイコロ1つ＋腕の半分(切り捨て)を足し、難しさに届いたら1つ分かる。6はひらめきでさらに+3。余りは次へ持ち越す(仮の値)
-  const RESEARCH = {
-    die: 6,
-    flash: 3,
-    levels: { easy: { name: 'やさしい', need: 6 }, normal: { name: 'ふつう', need: 12 }, hard: { name: 'むずかしい', need: 16 } }, // 1週に貯まる量は半月と同じなので、要る量を倍に
-  };
+  const RESEARCH = N.RESEARCH;
 
   // レシピ。tool は据えた炉に要る品質(null は要らない)
   const RECIPES = {
@@ -271,9 +189,9 @@
   };
 
   // 噂(ギルドで聞ける。外れもある)
-  const RUMOR_COST = 20;
-  const QUEST_ACCEPT_CHANCE = 0.45; // お題の素材集めは受けてもらいやすい(仮、1週あたり)
-  const RUMOR_MISS = ['酒場の主人の飼い猫が、また太ったらしい', '新米の冒険者が、自分の剣に名前を付けたらしい', '向かいのパン屋が、新しい窯を欲しがっている'];
+  const RUMOR_COST = N.RUMOR_COST;
+  const QUEST_ACCEPT_CHANCE = N.QUEST_ACCEPT_CHANCE; // お題の素材集めは受けてもらいやすい(仮、1週あたり)
+  const RUMOR_MISS = T.SHORT['rumor-miss'];
   const START_BASES = ['sword', 'pot', 'brick'];
 
   // 選ぶ場面(仮)。turn に出て、そのターンのうちに選ぶ。選ばなければ最後の選択肢になる
@@ -302,23 +220,7 @@
       { label: '断る', effect: {} } ] },
   ];
 
-  const ECONOMY = {
-    startMoney: 300,
-    salary: 15, // 1週あたり(前の半月30を週にした、仮)
-    sellLimit: 10, // 1週に市場で売れる数(仮)
-    merchantRate: 1.5, // 夏の市で良質以上を売る時の倍率(仮)
-    taxRate: 0.1, // 売り上げの1割(決定)
-    snackCost: 5, // クロのお菓子代(1週、仮)
-    massCount: 3, // クロの量産で1ターンに作る数(仮)
-    improveChance: 0.35, // しれっと改善の確率(仮)
-    aimChance: 0.85, // 狙った特性を先に引き継ぐ確率(仮)
-    aimExtraChance: 0.25, // 素材に無い特性(焔など)を狙った時に付く確率(仮)
-    randomCount: 1, // でたらめ製作で1週に作る数(仮)
-    sellRate: 0.8, // 市場の売値(評価額に掛ける、仮)
-    demandDrop: 0.04, // 1つ売るごとに下がる相場(仮)。鍛冶ポイントで数が出るので、前の0.1から下げた
-    demandRecover: 0.08, // 1週で戻る相場(仮)
-    randomSellRate: 0.15, // でたらめ製作の品の売値(普通の品より安い。決定は「安くしか売れない」、値は仮)
-  };
+  const ECONOMY = N.ECONOMY;
 
   const data = {
     SEASONS, TOTAL_TURNS, MATERIALS, TRAITS, RARITIES, MYTHIC, BAD_TRAITS, BASES, QUALITIES, FURNACE_TOOL_TRAIT,
@@ -326,6 +228,7 @@
     UNLOCKS, START_BASES, CHOICES, QUEST, RESEARCH, RECIPES, QUEST_MATS, RUMOR_COST, QUEST_ACCEPT_CHANCE, RUMOR_MISS, SEASON_BASES, SHOP_FURNACE, NAME_TRAIT_LIMIT,
     TOWN_REQUESTS, REQUEST_DEADLINE, REQUEST_BOARD, RANKS, TIERS, SMITH, HOME, FIDGET, SPECIAL_NOTES, LORD_ORDER, FOREST_FLOORS, BOARD_JOBS, BOARD_DEADLINE,
     BOARD_ACCEPT_CHANCE, TIDBITS, FOUND_JUNK, GIVEN_UP, WORKERS, ECONOMY,
+    ADVENTURERS: T.ADVENTURERS, TOWNSFOLK: T.TOWNSFOLK, ORGANIZATIONS: T.ORGANIZATIONS,
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = data;

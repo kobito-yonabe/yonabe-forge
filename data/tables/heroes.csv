@@ -1,0 +1,4 @@
+id,name,skill,join_turn,can,note
+master,工房主,3,,,
+kuro,クロ,1,,,
+neiro,ねいろ,1,9,chores|gather|rest,お手伝い。鍛冶はできない。来る週は仮

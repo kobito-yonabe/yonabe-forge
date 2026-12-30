@@ -1,0 +1,7 @@
+event,order,label,result,effect
+sea-kuro-crowd,1,貝殻をもらう,貝殻の中から、見たことのない素材が出てきた,rareLot:1 kuroMood:10
+sea-kuro-crowd,2,海に返す,貝殻を波に返した。港の方で、ちょっとした噂になったらしい,outer:3
+forest-acorn-hut,1,お茶をもらう,……おいしかった。体力が戻った,kuroMood:15
+forest-acorn-hut,2,木の実を少し分けてもらう,帰りの袋に、つやつやの素材が入っていた,rareLot:1
+town-street-rumor,1,話を聞く,遠くの町の噂を聞いた。工房の名前が少し広まったらしい,outer:2
+town-street-rumor,2,焼き菓子をもう1つ買う,……クロが喜んだ(5銀貨),money:-5 kuroMood:10
