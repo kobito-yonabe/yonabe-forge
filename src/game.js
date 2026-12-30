@@ -74,6 +74,9 @@
       // 週ごとの記録(作者「毎週の金額やレベル、最高売り上げ金額などCSVかしとくと、最後にレポート出せたり」)
       history: [],
       week: newWeek(),
+      parties: {}, // 相手ごとのお金 { id: { got, paid } }
+      planOpen: true, // はじめは計画を見直せる
+      planWhy: '始まり',
       records: newRecords(),
     };
     Object.keys(D.BASES).forEach((b) => { s.demand[b] = 1; });
@@ -89,7 +92,7 @@
   const UNLOCK_RULES = [
     { id: 'board', when: (s) => s.turn >= 3, apply: (s) => { s.unlocked.board = true; } },
     { id: 'armor', when: (s) => s.turn >= 5, apply: (s) => { s.unlocked.bases.push('armor'); } },
-    { id: 'lord', when: (s) => s.turn >= 5, apply: (s) => { s.unlocked.lord = true; s.planOpen = s.turn; addLog(s, 'event', '領主の物納: ' + D.LORD_ORDER.text + '(領主の品にだけ高のポイントが使える。このターンは鍛冶の計画を見直せる)'); } },
+    { id: 'lord', when: (s) => s.turn >= 5, apply: (s) => { s.unlocked.lord = true; openPlan(s, '領主の物納'); addLog(s, 'event', '領主の物納: ' + D.LORD_ORDER.text + '(領主の品にだけ高のポイントが使える。鍛冶の計画を見直せる)'); } },
     { id: 'cloak', when: (s) => s.turn >= 7 || s.rep.town >= 36, apply: (s) => { s.unlocked.bases.push('cloak'); } },
     { id: 'mass', when: (s) => getWorker(s, 'kuro').exp >= 8 || s.turn >= 9, apply: (s) => { s.unlocked.mass = true; } },
     { id: 'aim', when: (s) => s.stats.made >= 10 || s.turn >= 13, apply: (s) => { s.unlocked.aim = true; } },
@@ -99,7 +102,7 @@
     { id: 'library', when: (s) => (s.unlockedIds || []).includes('armor') || s.quest.known.some((k) => k.startsWith('how:')), apply: (s) => { s.unlocked.library = true; } },
     { id: 'copy', when: (s) => skillOf(getWorker(s, 'kuro')) >= D.COPY_SKILL, apply: (s) => { s.unlocked.copy = true; } },
     { id: 'merchant', when: (s) => s.turn >= 15, apply: (s) => { s.merchantUntil = s.turn + 4; } },
-    { id: 'quest', when: (s) => s.turn >= D.QUEST.arrive, apply: (s) => { s.quest.active = true; s.planOpen = s.turn; addLog(s, 'event', D.QUEST.who + 'のお題「' + D.QUEST.title + '」: ' + D.QUEST.text + '。期日は' + D.QUEST.deadlineText); } },
+    { id: 'quest', when: (s) => s.turn >= D.QUEST.arrive, apply: (s) => { s.quest.active = true; openPlan(s, '領主のお題'); addLog(s, 'event', D.QUEST.who + 'のお題「' + D.QUEST.title + '」: ' + D.QUEST.text + '。期日は' + D.QUEST.deadlineText); } },
   ];
 
   // 途中で来る人(ねいろのお手伝い)
@@ -133,10 +136,27 @@
   ];
   function newWeek() { return { flow: {}, made: 0, bestQuality: -1, bestRarity: -1, marks: [] }; }
   function newRecords() { return { bestSale: null, bestWeekSales: null, bestMoney: null, firstRarity: {} }; }
-  function flow(state, kind, amount) {
+  // party は相手(有力組織・町の人・冒険者の id)。どこにいくら落とし、どこからいくらもらったかを裏で残す(作者「どの所属にどれだけお金落としたまたはもらったかは裏でみえるように」)
+  function flow(state, kind, amount, party) {
     state.money += amount;
     if (!state.week) state.week = newWeek();
     state.week.flow[kind] = (state.week.flow[kind] || 0) + amount;
+    if (!amount) return;
+    if (!state.parties) state.parties = {};
+    const p = state.parties[party || 'others'] || (state.parties[party || 'others'] = { got: 0, paid: 0 });
+    if (amount > 0) p.got += amount; else p.paid -= amount;
+  }
+  // 名前から相手の id を探す(選ぶ場面の「行商人」など)。見つからなければ「その他」
+  function partyOf(name) {
+    const all = [].concat(D.ORGANIZATIONS || [], D.TOWNSFOLK || [], D.ADVENTURERS || []);
+    const hit = all.find((x) => x.name === name);
+    return hit ? hit.id : 'others';
+  }
+  function partyName(id) {
+    if (id === 'others') return 'その他';
+    const all = [].concat(D.ORGANIZATIONS || [], D.TOWNSFOLK || [], D.ADVENTURERS || []);
+    const hit = all.find((x) => x.id === id);
+    return hit ? hit.name : id;
   }
   // 節目(工房の歩みに出す)
   function mark(state, kind, text) {
@@ -211,8 +231,10 @@
     const spend = -lines.filter((l) => l.amount < 0).reduce((a, l) => a + l.amount, 0);
     const steps = [];
     hist.forEach((h) => h.marks.forEach((m) => steps.push({ turn: h.turn, kind: m.kind, text: m.text })));
+    const parties = Object.keys(state.parties || {}).map((id) => ({ id, name: partyName(id), got: state.parties[id].got, paid: state.parties[id].paid }))
+      .sort((a, b) => (b.got + b.paid) - (a.got + a.paid));
     return {
-      weeks: hist.length, startMoney: D.ECONOMY.startMoney, money: state.money, income, spend, lines,
+      weeks: hist.length, startMoney: D.ECONOMY.startMoney, money: state.money, income, spend, lines, parties,
       records: state.records || newRecords(), steps,
     };
   }
@@ -255,6 +277,9 @@
     if (!state.history) state.history = [];
     if (!state.week) state.week = newWeek();
     if (!state.records) state.records = newRecords();
+    if (!state.parties) state.parties = {};
+    // 前の保存は、見直せるのが「そのターンだけ」(数)だった
+    if (typeof state.planOpen === 'number' || state.planOpen === undefined) state.planOpen = state.planOpen === state.turn || seasonOf(state.turn).index === 1;
     return state;
   }
 
@@ -366,7 +391,7 @@
     if (!q.active) return { error: 'まだ聞くことがない' };
     if (q.rumorTurn === state.turn) return { error: '今ターンはもう聞いた' };
     if (state.money < D.RUMOR_COST) return { error: 'お金が足りない' };
-    flow(state, 'guild', -D.RUMOR_COST);
+    flow(state, 'guild', -D.RUMOR_COST, 'guild');
     q.rumorTurn = state.turn;
     if (rand(state) < 0.5) {
       const p = revealOne(state, 'ギルドの噂');
@@ -400,7 +425,7 @@
     if (!route) return { error: 'どちらかの行き方の品を全部作ってから' };
     q.done = true;
     q.doneRoute = route;
-    flow(state, 'lord', D.QUEST.reward);
+    flow(state, 'lord', D.QUEST.reward, 'lord');
     mark(state, 'quest', 'お題「' + D.QUEST.title + '」を果たした');
     state.rep.lord = clamp(state.rep.lord + 10);
     state.rep.outer = clamp(state.rep.outer + 5);
@@ -590,7 +615,7 @@
         state.items.filter((x) => x.base === b && autoUsable(state, x)).sort((a, z) => itemValue(a) - itemValue(z)).slice(0, e.give[b]).forEach((x) => takeItem(state, x.id, c.who + 'に渡した'));
       });
     }
-    if (e.money) flow(state, 'event', e.money);
+    if (e.money) flow(state, 'event', e.money, c.card ? 'others' : partyOf(c.who));
     if (e.mats) Object.keys(e.mats).forEach((m) => { state.materials[m] = (state.materials[m] || 0) + e.mats[m]; });
     if (e.kuroMood) { const k = getWorker(state, 'kuro'); k.mood = Math.max(0, Math.min(100, k.mood + e.kuroMood)); }
     if (e.masterMood) { const m = getWorker(state, 'master'); m.mood = Math.max(0, Math.min(100, m.mood + e.masterMood)); }
@@ -984,12 +1009,16 @@
     const old = state.plans[workerId];
     p.progress = p.forRequest && old && old.forRequest === p.forRequest ? old.progress || 0 : 0;
     p.resting = false;
-    state.plans[workerId] = p;
-    // 旅行は工房を閉めて全員で行く(作者「工房占めて旅行(全員)」)
+    // 旅行は工房を閉めて全員で行く(作者「工房占めて旅行(全員)」)。費用は1人ずつ掛かる(作者「人数増えたら分費用かかるように」)
+    // 旅行の前の仕事は覚えておいて、帰ったら続きに戻る
     const v = p.action === 'rest' && p.place && D.VACATIONS[p.place];
+    const keep = (id, plan) => { if (plan && plan.action !== 'rest' && state.held && !state.held[id]) state.held[id] = Object.assign({}, plan, { resting: false }); };
+    if (v && v.trip) keep(workerId, old);
+    state.plans[workerId] = p;
     if (v && v.trip) {
       state.workers.forEach((o) => {
         if (o.id === workerId) return;
+        keep(o.id, state.plans[o.id]);
         // 依頼の仕事をしていても旅行に行く。受けた依頼は町の一覧に残る
         state.plans[o.id] = { action: 'rest', place: p.place, until: p.until, progress: 0, resting: false };
       });
@@ -1055,8 +1084,15 @@
     if (t.needSkill) return skillOf(getWorker(state, t.only || 'master')) >= t.needSkill;
     return true;
   }
-  // 計画を変えられるのは季節の初め。領主から品の話が来たターンも見直せる
-  function planEditable(state) { return seasonOf(state.turn).index === 1 || state.planOpen === state.turn; }
+  // 計画を見直せる印(作者「レベルが上がる、または季節が変わるタイミングで計画見直し可能のフラグが立つ」「タイミング逃すと変えるタイミングがない」)。
+  // 季節の初め・腕が上がった・領主から品の話が来た時に立つ。立ったら、計画を変えるまで残る。変えたら、そのターンの終わりに倒れる
+  function openPlan(state, why) {
+    const was = state.planOpen && state.planWhy;
+    state.planWhy = was && !was.split('・').includes(why) ? was + '・' + why : was || why;
+    state.planOpen = true;
+  }
+  function planEditable(state) { return !!state.planOpen; }
+  function planTouched(state) { state.planTouched = state.turn; }
   function nextPlanTurn(state) {
     let start = 1;
     for (const se of D.SEASONS) { if (start > state.turn) return start; start += se.turns; }
@@ -1113,15 +1149,16 @@
     return null;
   }
   function setSmithOrder(state, wid, order) {
-    if (!planEditable(state)) return '計画を変えられるのは季節の初め' + (nextPlanTurn(state) ? '(' + nextPlanTurn(state) + 'ターン目)' : '');
+    if (!planEditable(state)) return planClosed(state);
     if (order !== 'high' && order !== 'low') return '順を選んで';
     if (!getWorker(state, wid)) return '人がいない';
     putPlan(state, wid, planDraft(state, wid).alloc, order);
+    planTouched(state);
     return null;
   }
   function setSmithPlan(state, wid, alloc) {
     if (state.over) return 'もう終わっている';
-    if (!planEditable(state)) return '計画を変えられるのは季節の初め' + (nextPlanTurn(state) ? '(' + nextPlanTurn(state) + 'ターン目)' : '');
+    if (!planEditable(state)) return planClosed(state);
     const w = getWorker(state, wid);
     if (!w) return '人がいない';
     const clean = {};
@@ -1136,13 +1173,16 @@
     }
     if (planUsed(clean) > planCap(state, w)) return w.name + 'の計画の1回りは' + planCap(state, w) + 'ポイントまで(2週で打てる分)';
     putPlan(state, wid, clean, planDraft(state, wid).order);
+    planTouched(state);
     return null;
   }
+  function planClosed(state) { return '計画を見直せるのは、季節が変わった時か腕が上がった時' + (nextPlanTurn(state) ? '(次の季節は' + nextPlanTurn(state) + 'ターン目)' : ''); }
   // 二人がかりで特別を貯める(作者「2人がかりで専念しないと特別は作れない」)
   function setJoint(state, on) {
-    if (!planEditable(state)) return '計画を変えられるのは季節の初め';
+    if (!planEditable(state)) return planClosed(state);
     if (on && !tierOpen(state, tierDef('special'))) return '特別はまだ作れない';
     state.smithPlan.joint = !!on;
+    planTouched(state);
     return null;
   }
   function bothSmithing(state) {
@@ -1283,7 +1323,7 @@
     if (chk.error) return chk;
     if (Object.keys(chk.lack).length) {
       Object.keys(chk.lack).forEach((m) => { state.materials[m] = (state.materials[m] || 0) + chk.lack[m]; });
-      flow(state, 'materials', -chk.buy);
+      flow(state, 'materials', -chk.buy, 'shops');
       addLog(state, 'trade', (order.by === 'kuro' ? 'クロが' : '') + '素材を買い足した: ' + Object.keys(chk.lack).map((m) => D.MATERIALS[m].name + '×' + chk.lack[m]).join('、') + '(' + chk.buy + '銀貨' + (order.buyRate > 1 ? '、割高' : '') + ')');
     }
     const line = Object.assign({}, order, { tier: chk.tier, extra: chk.extra });
@@ -1423,8 +1463,8 @@
     if (!before) return;
     const up = state.workers.filter((w) => before[w.id] !== undefined && now[w.id] > before[w.id]);
     if (!up.length) return;
-    state.planOpen = state.turn;
-    addLog(state, 'event', up.map((w) => w.name + 'の腕が' + now[w.id] + 'に上がった').join('、') + '。このターンは鍛冶の計画を見直せる');
+    openPlan(state, '腕が上がった');
+    addLog(state, 'event', up.map((w) => w.name + 'の腕が' + now[w.id] + 'に上がった').join('、') + '。鍛冶の計画を見直せる');
     up.forEach((w) => mark(state, 'skill', w.name + 'の腕が' + now[w.id] + 'に'));
   }
 
@@ -1447,7 +1487,7 @@
     if (!m) return '知らない素材';
     const cost = m.price * n;
     if (state.money < cost) return 'お金が足りない';
-    flow(state, 'materials', -cost);
+    flow(state, 'materials', -cost, 'shops');
     state.materials[mat] = (state.materials[mat] || 0) + n;
     return null;
   }
@@ -1471,11 +1511,11 @@
     return item;
   }
 
-  function earn(state, amount, kind) {
-    // 売り上げの1割は自動で納税(決定)
+  function earn(state, amount, kind, party) {
+    // 売り上げの1割は自動で納税(決定)。税は領主へ
     const tax = Math.round(amount * D.ECONOMY.taxRate);
-    flow(state, kind || 'sell', amount);
-    flow(state, 'tax', -tax);
+    flow(state, kind || 'sell', amount, party || 'market');
+    flow(state, 'tax', -tax, 'lord');
     state.stats.sales += amount;
     state.stats.taxed += tax;
     return tax;
@@ -1507,7 +1547,7 @@
     if (state.shopFurnaceSold) return 'もう売り切れ';
     if (!state.unlocked.bases.includes('furnace')) return 'まだ店に並んでいない';
     if (state.money < f.price) return 'お金が足りない';
-    flow(state, 'shop', -f.price);
+    flow(state, 'shop', -f.price, 'shops');
     state.shopFurnaceSold = true;
     const item = { id: state.nextItemId++, base: 'furnace', mats: f.mats.slice(), traits: f.traits.slice(), quality: f.quality, made: state.turn, notes: ['店で買った'] };
     item.name = itemName(item);
@@ -1645,7 +1685,7 @@
     const before = rankIndexOf(state);
     state.stats.requestsDone = (state.stats.requestsDone || 0) + 1;
     if (rankIndexOf(state) > before) { addLog(state, 'unlock', '工房のランクが' + rankOf(state) + 'に上がった。上のランクの依頼が受けられる'); mark(state, 'rank', '工房のランクが' + rankOf(state) + 'に上がった'); }
-    const tax = earn(state, reward, 'request');
+    const tax = earn(state, reward, 'request', def.client || partyOf(def.who));
     state.rep.town = clamp(state.rep.town + (def.town || 2) + (fine ? 1 : 0));
     state.requests = state.requests.filter((r) => r.id !== reqId);
     state.stats.delivered += items.length;
@@ -1678,7 +1718,7 @@
     const done = Object.keys(D.LORD_ORDER.needs).every((b) => lord.delivered[b] >= D.LORD_ORDER.needs[b]);
     if (done) {
       lord.done = true;
-      flow(state, 'lord', D.LORD_ORDER.reward); // 報奨は売り上げではないので税なし(仮)
+      flow(state, 'lord', D.LORD_ORDER.reward, 'lord'); // 報奨は売り上げではないので税なし(仮)
       mark(state, 'lord', '領主の物納を果たした');
       state.salaryBonus = D.LORD_ORDER.salaryUp; // 物納を果たすと、その場で給料が上がる
       state.rep.lord = clamp(state.rep.lord + 10 + lord.extra);
@@ -1729,7 +1769,7 @@
       lent = takeItem(state, lendItemId, '冒険者に持たせた');
       if (!lent) return '持たせる品がない';
     }
-    flow(state, 'guild', -job.fee);
+    flow(state, 'guild', -job.fee, 'guild');
     state.board.push({ job: jobId, posted: state.turn, due: state.turn + D.BOARD_DEADLINE, status: 'posted', lent });
     addLog(state, 'board', '掲示板に「' + job.text + '」を貼った(' + job.fee + '銀貨)' + (lent ? '。持たせる品: ' + lent.name : ''));
     return null;
@@ -1865,7 +1905,7 @@
       } else if (state.turn >= b.due) {
         b.status = 'expired';
         const job = findJob(state, b.job);
-        flow(state, 'guild', job.fee);
+        flow(state, 'guild', job.fee, 'guild');
         if (b.lent) state.items.push(b.lent);
         addLog(state, 'board', '「' + job.text + '」は誰も受けなかった。依頼料は戻った');
       }
@@ -1873,8 +1913,8 @@
 
     // お金の出入り
     const salary = salaryOf(state);
-    flow(state, 'salary', salary);
-    flow(state, 'snack', -D.ECONOMY.snackCost);
+    flow(state, 'salary', salary, 'lord');
+    flow(state, 'snack', -D.ECONOMY.snackCost, 'shops');
     addLog(state, 'money', '給料' + salary + '銀貨、クロのお菓子代' + D.ECONOMY.snackCost + '銀貨');
 
     // 町の自動は期日の判定より先に。期日のターンに作り終えた物も納められる
@@ -1924,12 +1964,13 @@
       return { over: true };
     }
 
+    if (state.planOpen && state.planTouched === state.turn) { state.planOpen = false; state.planWhy = null; }
     checkUnlocks(state);
     recordWeek(state);
     state.turn++;
     state.soldThisTurn = 0;
     const se = seasonOf(state.turn);
-    if (se.index === 1) addLog(state, 'event', se.name + 'になった');
+    if (se.index === 1) { openPlan(state, se.name + 'になった'); addLog(state, 'event', se.name + 'になった。鍛冶の計画を見直せる'); }
     checkUnlocks(state);
     checkJoins(state);
     openChoice(state);
@@ -1951,7 +1992,7 @@
       else if (place !== 'home' && state.money < v.cost) { addLog(state, 'work', w.name + ': ' + v.name + 'のお金が足りない。自宅で休んだ'); place = 'home'; }
       if (place === 'home') addLog(state, 'work', w.name + ': ' + (plan.reason ? plan.reason + '、' : '') + '休んだ' + (w.id === 'kuro' ? '。……お菓子、うまい' : ''));
       else {
-        flow(state, 'rest', -v.cost);
+        flow(state, 'rest', -v.cost, v.trip ? 'travel' : 'shops');
         w.mood = Math.max(0, Math.min(100, w.mood + v.moodPlus));
         const flavor = { sea: '。……しょっぱい', spa: '。……ぽかぽか', forest: '。……どんぐり拾った', town: '。……屋台のにおい' }[place] || '';
         addLog(state, 'work', w.name + ': ' + v.name + (v.trip ? '(工房は閉めた)' : '') + (v.cost ? '(' + v.cost + '銀貨)' : '') + (w.id === 'kuro' ? flavor : ''));
@@ -2040,7 +2081,7 @@
       state.held[w.id] = null;
       held.resting = false;
       state.plans[w.id] = held;
-      addLog(state, 'role', w.name + ': ' + text + '。後回しにしていた「' + planLabel(held) + '」に、続きから戻る');
+      addLog(state, 'role', w.name + ': ' + text + '。途中だった「' + planLabel(held) + '」に、続きから戻る');
       return;
     }
     const next = state.nextPlans && state.nextPlans[w.id];
@@ -2050,7 +2091,8 @@
       if (!err) { addLog(state, 'role', w.name + ': ' + text + '。予約していた「' + planLabel(next) + '」に入る'); return; }
       addLog(state, 'role', w.name + ': 予約していた「' + planLabel(next) + '」には入れなかった(' + err + ')');
     }
-    state.plans[w.id] = { action: 'rest', until: 'full', progress: 0 };
+    // 次の役割が無い時は休んで待つ。fallback の休みは、体力が満ちても終わったことにしない(毎ターン止まらないように)
+    state.plans[w.id] = { action: 'rest', until: 'full', progress: 0, fallback: true };
     state.roleEnded.push({ worker: w.id, text });
     addLog(state, 'role', w.name + 'の役割が終わった: ' + text);
   }
@@ -2064,7 +2106,7 @@
       return;
     }
     role.progress = (role.progress || 0) + (count || 0);
-    if (role.action === 'rest') { if (w.mood >= 100) endRole(state, w, '体力が満ちた'); return; }
+    if (role.action === 'rest') { if (w.mood >= 100 && !role.fallback) endRole(state, w, '体力が満ちた'); return; }
     if (role.until === 'tired' && w.mood <= 20) endRole(state, w, '体力が20になった');
     else if (/^count\d+$/.test(role.until || '') && role.progress >= Number(role.until.slice(5))) endRole(state, w, role.until.slice(5) + (role.action === 'research' ? 'つ分かった' : 'つ作った'));
     else if (role.until === 'cycle' && hasNext) endRole(state, w, '今の仕事を片づけた');
@@ -2109,7 +2151,7 @@
     const lot = state.lots.find((l) => l.id === lotId);
     if (!lot) { addLog(state, 'work', 'クロ: ……元の素材が無い'); return false; }
     if (state.money < D.COPY_COST) { addLog(state, 'work', 'クロ: ……お菓子が買えない。複製できない'); return false; }
-    flow(state, 'copy', -D.COPY_COST);
+    flow(state, 'copy', -D.COPY_COST, 'shops');
     addLot(state, lot.mat, lot.extra, lot.lv);
     const scene = Math.floor(rand(state) * D.COPY_SCENES.length);
     addLog(state, 'copy', D.COPY_SCENES[scene].replace('{x}', lotName(lot)) + '(お菓子代' + D.COPY_COST + '銀貨)');
@@ -2193,7 +2235,7 @@
     lotName, lotScore, lotKey, lotTags, toggleFavorite, isFavorite, recommendLots, previewMaterials, preferWorkshop, studyInfo, studyProgress, pieceName, pieceLevel, setNotForSale, sellSurplus, autoUsable, reservedFor,
     takeMaterial, addLot, autoTown, setSetting, ROLE_UNTIL, setNext, planLabel,
     nameTraits, hiddenTraits, salaryOf, buyShopFurnace,
-    recordWeek, historyCsv, report, FLOWS,
+    recordWeek, historyCsv, report, FLOWS, openPlan, partyOf, partyName,
     checkUnlocks, checkJoins, nameTraits, traitRarity, traitLvOf, isUnlocked, choiceDef, cardDef, placeOpen, gatherLv, gatherOne, canChoose, resolveChoice,
     tierDef, tierIndex, minTierFor, planCap, smithPoints, smithCap, autoBuyCost, tierOpen, planEditable, nextPlanTurn, planUsed, planSeq, smithProgress, planDraft, applyNextNow, setSmithOrder, setSmithPlan, setJoint, bothSmithing, poolValue, poolCount, pointsAvail, usableTiers, takePoints, makeOrderCheck, makeItems, makeForRequest, makeRecipe, requestOrder, lordWorkOpen, lordBase, rankOf, rankIndexOf, offerLocked, rewardOf, refreshOffers, acceptRequest, kuroPick, addTownRequest,
   };

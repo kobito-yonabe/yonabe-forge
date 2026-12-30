@@ -802,8 +802,9 @@ test('鍛冶の計画: 季節の初めに段階ごとの枠を決め、鍛冶の
   assert.ok(s.pool.some((l) => l.owner === 'kuro'), '誰が貯めたか残る');
   assert.strictEqual(s.turn, 3);
   s.turn = 2;
-  assert.strictEqual(G.planEditable(s), false, '2ターン目は季節の途中');
-  assert.match(G.setSmithPlan(s, 'master', { low: 15 }), /季節の初め\(13ターン目\)/, '季節の途中は変えられない');
+  s.planOpen = false;
+  assert.strictEqual(G.planEditable(s), false, '見直しの印が無い時');
+  assert.match(G.setSmithPlan(s, 'master', { low: 15 }), /季節が変わった時か腕が上がった時\(次の季節は13ターン目\)/, '印が無い時は変えられない');
   master.mood = 20;
   assert.strictEqual(G.smithPoints(s, master), 2, '疲れていると貯まる分が減る(4.5の6割)');
 });
@@ -984,17 +985,64 @@ test('品質の数: 鍛冶の品は段階の中で、腕と足したポイント
   assert.strictEqual(c.score, 42);
 });
 
-test('腕が上がったターンは、鍛冶の計画を見直せる', () => {
+test('腕が上がると見直しの印が立ち、計画を変えるまで残る。変えたらそのターンの終わりに倒れる', () => {
   const s = quiet(G.newGame(74));
+  s.planOpen = false;
   s.turn = 4;
   G.getWorker(s, 'master').exp = 8; // 腕4へ
   G.endTurn(s);
   assert.strictEqual(s.turn, 5);
   assert.strictEqual(G.planEditable(s), true);
   assert.ok(s.log.some((l) => l.text.includes('工房主の腕が4に上がった')));
+  G.endTurn(s);
+  G.endTurn(s);
+  assert.strictEqual(G.planEditable(s), true, '変えないうちは、何ターンたっても残る(作者「タイミング逃すと変えるタイミングがない」)');
   assert.strictEqual(G.setSmithPlan(s, 'master', { normal: 4 }), null, '腕4なら12まで');
+  assert.strictEqual(G.setSmithPlan(s, 'master', { normal: 3, low: 3 }), null, '同じターンなら何度でも変えられる');
   G.endTurn(s);
   assert.strictEqual(G.planEditable(s), false);
+});
+
+test('季節が変わると見直しの印が立つ', () => {
+  const s = quiet(G.newGame(75));
+  s.planOpen = false;
+  s.turn = D.SEASONS[0].turns;
+  G.endTurn(s);
+  assert.strictEqual(G.seasonOf(s.turn).name, '夏');
+  assert.strictEqual(G.planEditable(s), true);
+  assert.match(s.planWhy, /夏になった/);
+});
+
+test('役割が無くて休んでいる人は、体力が満ちても毎ターン止めない', () => {
+  const s = quiet(G.newGame(76));
+  const w = G.getWorker(s, 'kuro');
+  w.mood = 100;
+  s.plans.kuro = { action: 'smith', until: 'count1', progress: 0 };
+  G.endTurn(s);
+  assert.strictEqual(s.roleEnded.length + s.log.filter((l) => l.text.includes('クロの役割が終わった')).length > 0, true);
+  const ended = () => s.log.filter((l) => l.text.includes('クロの役割が終わった')).length;
+  const before = ended();
+  for (let i = 0; i < 4; i++) G.endTurn(s);
+  assert.strictEqual(ended(), before, '体力が満ちたで、何度も終わらない');
+});
+
+test('旅行は全員で行き、費用は1人ずつ。帰ったら前の仕事に戻る', () => {
+  const s = quiet(G.newGame(77));
+  s.turn = 10;
+  G.checkJoins(s);
+  s.plans.kuro = { action: 'smith', until: 'cycle', progress: 0 };
+  s.plans.neiro = { action: 'gather', until: 'cycle', progress: 0 };
+  s.workers.forEach((w) => { w.mood = 60; });
+  const money = s.money;
+  assert.strictEqual(G.setPlan(s, 'master', { action: 'rest', place: 'spa' }), null);
+  assert.ok(['kuro', 'neiro'].every((id) => s.plans[id].place === 'spa'));
+  G.endTurn(s);
+  const spent = -(s.history[s.history.length - 1].flow.rest || 0);
+  assert.strictEqual(spent, D.VACATIONS.spa.cost * 3, '3人分');
+  for (let i = 0; i < 4 && s.plans.neiro.action === 'rest'; i++) G.endTurn(s);
+  assert.strictEqual(s.plans.neiro.action, 'gather', 'ねいろは採取に戻る');
+  assert.strictEqual(s.plans.kuro.action, 'smith', 'クロは鍛冶に戻る');
+  assert.ok(s.money < money);
 });
 
 test('素材を選んで作れる', () => {
@@ -1279,4 +1327,24 @@ test('記録: いちばん高く売れた品が残る', () => {
   assert.strictEqual(s.records.bestSale.amount, best);
   assert.strictEqual(s.week.flow.sell, ra.price + rb.price);
   assert.strictEqual(s.week.flow.tax, -(ra.tax + rb.tax));
+});
+
+test('相手ごとのお金: 給料と税は領主、売上は市場、素材は町の店。合計は帳面と合う', () => {
+  const s = openAll(G.newGame(12));
+  const a = G.makeItem(s, 'sword', ['iron', 'wood'], [], 60);
+  s.items.push(a);
+  const sold = G.sellItem(s, a.id);
+  G.buyMaterial(s, 'iron', 2);
+  G.endTurn(s);
+  const r = G.report(s);
+  const by = Object.fromEntries(r.parties.map((p) => [p.id, p]));
+  assert.strictEqual(by.market.got, sold.price);
+  assert.strictEqual(by.lord.got, G.salaryOf ? s.history[0].flow.salary : by.lord.got);
+  assert.strictEqual(by.lord.paid, sold.tax);
+  assert.strictEqual(by.shops.paid, D.MATERIALS.iron.price * 2 + D.ECONOMY.snackCost);
+  const got = r.parties.reduce((x, p) => x + p.got, 0);
+  const paid = r.parties.reduce((x, p) => x + p.paid, 0);
+  assert.strictEqual(D.ECONOMY.startMoney + got - paid, s.money);
+  assert.strictEqual(G.partyName('market'), '市場');
+  assert.strictEqual(G.partyOf('行商人'), 'peddler');
 });

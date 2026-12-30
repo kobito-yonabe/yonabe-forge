@@ -304,8 +304,8 @@ test('鍛冶のタブ: 計画と、倉のポイントでまとめて作る(素�
   u.click({ act: 'tab', tab: 'smith' });
   u.click({ act: 'end' }); // 4ターン目
   u.click({ act: 'tab', tab: 'smith' });
-  if (!/このターンは変えられる/.test(u.app.innerHTML)) {
-    assert.match(u.app.innerHTML, /季節の初めにだけ変えられる。次は7ターン目/);
+  if (!/<b>見直せる<\/b>/.test(u.app.innerHTML)) {
+    assert.match(u.app.innerHTML, /見直せるのは、季節が変わった時か腕が上がった時。次の季節は13ターン目/);
     assert.doesNotMatch(u.app.innerHTML, /data-act="plan-count"/);
   }
   u.click({ act: 'tab', tab: 'workshop' });
@@ -358,7 +358,7 @@ test('休みの行き先を選べて、カードは絵の枠と文の枠で出�
   const u = boot();
   u.change({ act: 'action', w: 'kuro' }, 'rest');
   assert.match(u.app.innerHTML, /data-act="place" data-w="kuro"/);
-  assert.match(u.app.innerHTML, /<option value="sea" disabled>旅行: 海\(20銀貨\/週\)\(夏だけ\)/, '春は選べない');
+  assert.match(u.app.innerHTML, /<option value="sea" disabled>旅行: 海\(40銀貨\/週、2人分\)\(夏だけ\)/, "春は選べない。旅行は全員分の費用");
   assert.match(u.app.innerHTML, /<option value="forest">森を探索/);
   const G = u.ctx.KoboGame;
   const s = savedOf(u);
@@ -390,4 +390,20 @@ test('ねいろが来ると工房に出て、選べるのは家事・採取・�
   assert.match(sel, /value="gather"/);
   u.click({ act: 'tab', tab: 'smith' });
   assert.doesNotMatch(u.app.innerHTML, /data-w="neiro" data-t=/);
+});
+
+test('ねいろの画面の役割は、旅行などで中身が変わったらそれに合わせる(前は下書きが残って、画面と中身がずれた)', () => {
+  const u = boot();
+  for (let i = 0; i < 9; i++) { u.click({ act: 'end' }); if (/data-act="choose"/.test(u.app.innerHTML)) u.click({ act: 'choose', i: '0' }); }
+  assert.match(u.app.innerHTML, /data-w="neiro"/);
+  u.change({ act: 'action', w: 'neiro' }, 'chores');
+  assert.strictEqual(savedOf(u).plans.neiro.action, 'chores');
+  u.change({ act: 'action', w: 'master' }, 'rest');
+  u.change({ act: 'place', w: 'master' }, 'spa');
+  assert.strictEqual(savedOf(u).plans.neiro.place, 'spa');
+  const sel = u.app.innerHTML.match(/<select data-act="action" data-w="neiro">[\s\S]*?<\/select>/)[0];
+  assert.match(sel, /<option value="rest" selected>/, '画面も旅行(休む)になる');
+  u.click({ act: 'end' });
+  u.change({ act: 'action', w: 'neiro' }, 'gather');
+  assert.strictEqual(savedOf(u).plans.neiro.action, 'gather', '選び直せば、そのとおりになる');
 });

@@ -8,7 +8,9 @@
   const app = document.getElementById('app');
   let state = load() || G.newGame();
   let flash = '';
-  const draft = { master: null, kuro: null }; // 画面だけで持つ作る物の下書き
+  const draft = {}; // 画面だけで持つ作る物の下書き(人ごと)
+  // 下書きを全員分捨てる(ねいろなど、後から来た人の分も。前は工房主とクロだけで、ねいろの下書きが残って画面と中身がずれた)
+  function clearDrafts() { Object.keys(draft).forEach((k) => { draft[k] = null; }); }
   let resetArmed = false;
   let showResult = false;
   let tab = 'workshop';
@@ -49,7 +51,7 @@
   function advance(manual) {
     // 下書きは変えた時に役割へ入れてある。ここで入れ直すと、役割の進み(1/3など)が毎ターン0に戻る
     G.endTurn(state);
-    draft.master = null; draft.kuro = null;
+    clearDrafts();
     showResult = true;
     state.log.filter((l) => l.kind === 'unlock' && l.turn >= state.turn - 1 && !l.seen).forEach((l) => { newTabs.add(D.UNLOCKS[l.unlock].tab); l.seen = true; });
     save();
@@ -91,6 +93,8 @@
     if (p.action === 'recipe' && !p.recipe) p.recipe = knownRecipes().find((r) => !state.quest.made[r]) || knownRecipes()[0];
     const err = G.setPlan(state, wid, p);
     if (err) { flash = err; draft[wid] = null; }
+    // 旅行は全員の役割を変えるので、ほかの人の下書きも捨てる
+    Object.keys(draft).forEach((k) => { if (k !== wid) draft[k] = null; });
     save();
   }
 
@@ -184,6 +188,7 @@
 
   function tabBadge(id) {
     if (newTabs.has(id)) return '新';
+    if (id === 'smith' && state.planOpen && state.planTouched !== state.turn) return '見直し';
     if (id === 'town' && state.requests.length) return String(state.requests.length);
     if (id === 'manor' && state.unlocked.lord && !state.lord.done && !state.lord.failed) return '!';
     if (id === 'recipes' && state.quest.active && !state.quest.done && !state.quest.failed) return '!';
@@ -317,11 +322,12 @@
         Object.keys(D.VACATIONS).forEach((k) => {
           const v = D.VACATIONS[k];
           const open = G.placeOpen(state, k);
-          h += '<option value="' + k + '"' + ((p.place || 'home') === k ? ' selected' : '') + (open ? '' : ' disabled') + '>' + v.name + (v.cost ? '(' + v.cost + '銀貨/週)' : '') + (open ? '' : '(' + v.seasons.join('・') + 'だけ)') + '</option>';
+          const cost = v.trip ? v.cost * state.workers.length : v.cost; // 旅行は全員分
+          h += '<option value="' + k + '"' + ((p.place || 'home') === k ? ' selected' : '') + (open ? '' : ' disabled') + '>' + v.name + (v.cost ? '(' + cost + '銀貨/週' + (v.trip ? '、' + state.workers.length + '人分' : '') + ')' : '') + (open ? '' : '(' + v.seasons.join('・') + 'だけ)') + '</option>';
         });
         h += '</select></div>';
         const pv = D.VACATIONS[p.place || 'home'];
-        const pn = pv.trip ? '工房を閉めて、全員で行く。体力が週に+' + pv.moodPlus + '多く戻る' : pv.moodPlus < 0 ? '休みながら歩き回る。体力の戻りは週に' + (-pv.moodPlus) + '少ない' : 'ゆっくり休む。へとへとの時はいつもここ';
+        const pn = pv.trip ? '工房を閉めて、全員で行く。費用は1人' + pv.cost + '銀貨ずつ。体力が週に+' + pv.moodPlus + '多く戻る。帰ったら前の仕事の続きに戻る' : pv.moodPlus < 0 ? '休みながら歩き回る。体力の戻りは週に' + (-pv.moodPlus) + '少ない' : 'ゆっくり休む。へとへとの時はいつもここ';
         h += '<p class="muted">' + pn + (p.place && p.place !== 'home' ? '。何か起きるかもしれない' : '') + '</p>';
       } else {
         h += '</div>';
@@ -358,7 +364,7 @@
   function renderPlan() {
     const edit = G.planEditable(state);
     const next = G.nextPlanTurn(state);
-    let h = '<section class="box"><h3>今季の鍛冶の計画</h3><p class="muted">' + (edit ? 'このターンは変えられる。鍛冶の役割の人が、計画を順に打って倉に貯める。1週に打てるのは腕の分。1回りは2週で打てる分(腕×3)まで' : '季節の初めにだけ変えられる。' + (next ? '次は' + next + 'ターン目' : 'この試作では、もう変えられない')) + '</p>';
+    let h = '<section class="box"><h3>今季の鍛冶の計画</h3><p class="muted">' + (edit ? '<b>見直せる</b>(' + esc(state.planWhy || '') + ')。変えたら、このターンの終わりに閉じる。変えなければ、変えるまで開いたまま。鍛冶の役割の人が、計画を順に打って倉に貯める。1週に打てるのは腕の分。1回りは2週で打てる分(腕×3)まで' : '見直せるのは、季節が変わった時か腕が上がった時。' + (next ? '次の季節は' + next + 'ターン目' : 'この試作では、次の季節は無い')) + '</p>';
     h += '<table class="lines"><tr><th></th>';
     const tiers = D.TIERS.filter((t) => !t.joint);
     tiers.forEach((t) => { h += '<th>' + t.name + '(' + t.cost + ')</th>'; });
@@ -913,6 +919,12 @@
     if (r.bestWeekSales) rec.push('いちばん稼いだ週: ' + r.bestWeekSales.turn + '週目(売上と依頼で' + r.bestWeekSales.amount + '銀貨)');
     if (r.bestMoney) rec.push('いちばん持っていた銀貨: ' + r.bestMoney.amount + '(' + r.bestMoney.turn + '週目)');
     if (rec.length) h += '<p>' + rec.join('<br>') + '</p>';
+    // 相手ごとのお金(裏の記録。作者「どの所属にどれだけお金落としたまたはもらったかは裏でみえるように」)
+    if (rep.parties.length) {
+      h += '<details class="box"' + openAttr('parties') + '><summary>相手ごとのお金(裏の記録)</summary><table class="ledger"><tr><th>相手</th><th>もらった</th><th>払った</th></tr>';
+      rep.parties.forEach((p) => { h += '<tr><td>' + esc(p.name) + '</td><td class="good">' + (p.got ? '+' + p.got : '') + '</td><td class="bad">' + (p.paid ? '-' + p.paid : '') + '</td></tr>'; });
+      h += '</table><p class="muted">税と給料は領主。素材・お菓子・店の品は町の店にまとめた(仮)</p></details>';
+    }
     h += '<div class="row"><button data-act="history-csv">記録をCSVで保存</button><span class="muted">週ごとの1行(お金の出入り・腕・採取・作った数・評判・節目)。表計算で開ける</span></div>';
     return h;
   }
@@ -1063,7 +1075,7 @@
       resetArmed = false;
       stopAuto();
       state = G.newGame();
-      draft.master = null; draft.kuro = null;
+      clearDrafts();
       showResult = false; tab = 'workshop'; newTabs.clear();
       shown = null;
       save();

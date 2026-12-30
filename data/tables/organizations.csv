@@ -4,3 +4,7 @@ merchant-guild,商人組合,outer,
 north-fort,北の砦,lord,
 royal-knights,王都の騎士団,outer,
 knights-post,騎士団の詰所,lord,
+guild,冒険者ギルド,outer,森の素材集めの依頼料・噂
+market,市場,town,品を売る相手
+shops,町の店,town,素材・お菓子・店の品を買う相手(仮にまとめた)
+travel,旅先,outer,旅行の宿代など(仮にまとめた)

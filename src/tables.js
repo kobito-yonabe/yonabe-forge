@@ -225,6 +225,26 @@
         "id": "knights-post",
         "name": "騎士団の詰所",
         "reputation": "lord"
+      },
+      {
+        "id": "guild",
+        "name": "冒険者ギルド",
+        "reputation": "outer"
+      },
+      {
+        "id": "market",
+        "name": "市場",
+        "reputation": "town"
+      },
+      {
+        "id": "shops",
+        "name": "町の店",
+        "reputation": "town"
+      },
+      {
+        "id": "travel",
+        "name": "旅先",
+        "reputation": "outer"
       }
     ],
     "MATERIALS": {
