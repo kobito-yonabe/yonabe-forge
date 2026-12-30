@@ -1,0 +1,7 @@
+id,name,scene,price,level,slot1,slot2,override,note
+sword,剣,fight,40,normal,iron|stone,-|wood|fur|straw,,
+armor,鎧,fight,50,normal,iron|fur,-|fur|wood|straw,,
+pot,鍋,home,20,low,iron|stone,-|wood|straw,flammable:-3,
+cloak,外套,carry,30,low,fur|straw,-|fur|straw|wood,drafty:-3 flammable:-2,
+brick,煉瓦,home,14,low,stone,-|straw|wood,flammable:-3,
+furnace,炉,home,60,normal,stone|iron,-|stone|iron|wood,flammable:3,

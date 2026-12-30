@@ -11,23 +11,13 @@
   ];
   const TOTAL_TURNS = 28;
 
+  // アイテム系(素材・個性・レア度・基本形・神話級)は data/items/*.csv が正本。src/items.js はそこから作る(12/30、作者「アイテム系はDB作って管理しときたい」)
+  const ITEMS = (typeof module !== 'undefined' && module.exports) ? require('./items.js') : root.KoboItems;
   // 素材5種(仕様書5章の例から)。price は店の買い値
-  const MATERIALS = {
-    iron: { name: '鉄', price: 20, traits: ['heavy', 'sturdy'] },
-    stone: { name: '石', price: 8, traits: ['fireproof', 'heavy'] },
-    wood: { name: '木', price: 6, traits: ['light', 'flammable'] },
-    fur: { name: '毛皮', price: 15, traits: ['warm', 'light'] },
-    straw: { name: '藁', price: 3, traits: ['cheap', 'flammable', 'packed'] },
-  };
+  const MATERIALS = ITEMS.MATERIALS;
 
   // 採取した素材に付くことがある、ランダムな個性(作者「アイテム固有の個性とランダムな個性」)。値は仮
-  const MAT_RANDOM = {
-    iron: ['fireproof', 'light', 'brittle', 'hungry'],
-    stone: ['sturdy', 'warm', 'brittle', 'drafty'],
-    wood: ['sturdy', 'fireproof', 'packed', 'brittle'],
-    fur: ['packed', 'sturdy', 'drafty', 'hungry'],
-    straw: ['warm', 'light', 'drafty', 'brittle'],
-  };
+  const MAT_RANDOM = ITEMS.MAT_RANDOM;
   const COPY_COST = 15; // クロの素材の複製に使うお菓子代(銀貨、仮。1つにつき)。2週で1つ。やる気も使う
   // 選ぶ休み(作者「休むは自宅で休む(へとへとの場合はこれ)、工房占めて旅行(全員)、森を探索、町を探索みたいにして、休みながらなにかイベント起こせるとよい」)。
   // 体力が尽きた時の休みは、いつも自宅。trip は工房を閉めて全員で行く。費用と体力は仮
@@ -61,48 +51,18 @@
   ];
   const LOT_CHANCE = 0.6; // 採取した素材にランダムな個性が付く確率(仮)
 
-  // 特性12個。te は続ける形、adj は名詞の前の形
-  // kind: good=良い、mixed=物と場面で変わる、bad=困った
-  // value は場面ごとの良し悪し(home=家・町、carry=持ち歩き、fight=戦う)
-  const TRAITS = {
-    sturdy: { name: '丈夫', te: '丈夫で', adj: '丈夫な', kind: 'good', value: { home: 1, carry: 1, fight: 2 } },
-    light: { name: '軽い', te: '軽くて', adj: '軽い', kind: 'good', value: { home: 0, carry: 2, fight: 1 } },
-    warm: { name: '温かい', te: '温かくて', adj: '温かい', kind: 'good', value: { home: 2, carry: 2, fight: 0 } },
-    fireproof: { name: '火に強い', te: '火に強くて', adj: '火に強い', kind: 'good', value: { home: 2, carry: 1, fight: 1 } },
-    flame: { name: '焔', te: '焔をまとって', adj: '焔の', kind: 'good', value: { home: 1, carry: 0, fight: 3 }, noun: true, rarity: 'rare' },
-    packed: { name: 'ぎっしり詰まった', te: 'ぎっしり詰まって', adj: 'ぎっしり詰まった', kind: 'mixed', value: { home: 2, carry: -1, fight: 1 } },
-    heavy: { name: '重い', te: '重くて', adj: '重い', kind: 'mixed', value: { home: 1, carry: -2, fight: 0 } },
-    flammable: { name: 'よく燃える', te: 'よく燃えて', adj: 'よく燃える', kind: 'mixed', value: { home: -1, carry: -1, fight: 0 } },
-    cheap: { name: '安い', te: '安くて', adj: '安い', kind: 'mixed', value: { home: 0, carry: 0, fight: 0 } },
-    brittle: { name: '脆い', te: '脆くて', adj: '脆い', kind: 'bad', value: { home: -2, carry: -2, fight: -2 } },
-    drafty: { name: '隙間風が吹く', te: '隙間風が吹いて', adj: '隙間風が吹く', kind: 'bad', value: { home: -2, carry: -1, fight: 0 } },
-    hungry: { name: 'お腹が空く', te: 'お腹が空いて', adj: 'お腹が空く', kind: 'bad', value: { home: -1, carry: -1, fight: -1 } },
-    // 逸品(スーパーレア): 領主の品(高のポイントで作った物納・お題の品)にだけ付く(作者「領主の依頼のアイテムのようなものスーパーレア」)
-    crest: { name: '紋章入り', te: '紋章入りで', adj: '紋章入りの', kind: 'good', value: { home: 1, carry: 1, fight: 2 }, noun: true, rarity: 'super' },
-  };
-  // 個性のレア度(作者「丈夫とかのノーマルと、焔みたいなレア、領主の依頼のアイテムのようなものスーパーレア、国宝級のものレジェンダリー」)。
-  // 名前は職人の目利きの言葉(12/30、作者「1で」): 並 → 上物 → 逸品 → 国宝級 → 伝説級。
-  // rarity が無い個性は並。試作は逸品まで(国宝級・伝説級は名前だけ)
-  const RARITIES = {
-    normal: { name: '並', rank: 0 },
-    rare: { name: '上物', rank: 1 },
-    super: { name: '逸品', rank: 2 },
-    treasure: { name: '国宝級', rank: 3 },
-    legend: { name: '伝説級', rank: 4 },
-  };
+  // 個性(特性)。te は続ける形、adj は名詞の前の形。kind: good=良い、mixed=物と場面で変わる、bad=困った
+  // value は場面ごとの良し悪し(home=家・町、carry=持ち歩き、fight=戦う)。紋章入り(逸品)は領主の品にだけ付く
+  const TRAITS = ITEMS.TRAITS;
+  // 個性のレア度。名前は職人の目利きの言葉(12/30、作者「1で」): 並 → 上物 → 逸品 → 国宝級 → 伝説級(→ 隠しの神話級、案)。
+  // rarity が無い個性は並。試作は逸品まで(nameOnly は名前だけ)。casual はゆるい表示(クロのひとこと、案)
+  const RARITIES = ITEMS.RARITIES;
+  // 神話級の品(案、試作ではまだ使わない)
+  const MYTHIC = ITEMS.MYTHIC;
   const BAD_TRAITS = ['brittle', 'drafty', 'hungry'];
 
-  // 基本形6つ(仕様書16章)。slots は素材の枠。null は「なし」を選べる
-  // level は難しさ(作る画面で最初に選ぶ段階)。作者「鍋(難易度低)」「剣(普通)」。外套・炉は仮
-  // override は、その物でだけ良し悪しが変わる特性
-  const BASES = {
-    sword: { name: '剣', scene: 'fight', price: 40, level: 'normal', slots: [['iron', 'stone'], [null, 'wood', 'fur', 'straw']] },
-    armor: { name: '鎧', scene: 'fight', price: 50, level: 'normal', slots: [['iron', 'fur'], [null, 'fur', 'wood', 'straw']] },
-    pot: { name: '鍋', scene: 'home', price: 20, level: 'low', slots: [['iron', 'stone'], [null, 'wood', 'straw']], override: { flammable: -3 } },
-    cloak: { name: '外套', scene: 'carry', price: 30, level: 'low', slots: [['fur', 'straw'], [null, 'fur', 'straw', 'wood']], override: { drafty: -3, flammable: -2 } },
-    brick: { name: '煉瓦', scene: 'home', price: 14, level: 'low', slots: [['stone'], [null, 'straw', 'wood']], override: { flammable: -3 } },
-    furnace: { name: '炉', scene: 'home', price: 60, level: 'normal', slots: [['stone', 'iron'], [null, 'stone', 'iron', 'wood']], override: { flammable: 3 } },
-  };
+  // 基本形6つ(仕様書16章)。slots は素材の枠。null は「なし」を選べる。level は難しさ。override は、その物でだけ良し悪しが変わる特性
+  const BASES = ITEMS.BASES;
 
   // 品質4段階と引き継げる特性の数(仕様書5章、決定)。mult は評価額の倍率(仮)。12/29 鍛冶ポイントの段階に合わせて、上の段階ほど1ポイントあたりが少し得になるようにした
   const QUALITIES = [
@@ -361,7 +321,7 @@
   };
 
   const data = {
-    SEASONS, TOTAL_TURNS, MATERIALS, TRAITS, RARITIES, BAD_TRAITS, BASES, QUALITIES, FURNACE_TOOL_TRAIT,
+    SEASONS, TOTAL_TURNS, MATERIALS, TRAITS, RARITIES, MYTHIC, BAD_TRAITS, BASES, QUALITIES, FURNACE_TOOL_TRAIT,
     MAT_RANDOM, LOT_CHANCE, COPY_COST, COPY_SKILL, COPY_SCENES, VACATIONS, GATHER, EVENT_CARDS,
     UNLOCKS, START_BASES, CHOICES, QUEST, RESEARCH, RECIPES, QUEST_MATS, RUMOR_COST, QUEST_ACCEPT_CHANCE, RUMOR_MISS, SEASON_BASES, SHOP_FURNACE, NAME_TRAIT_LIMIT,
     TOWN_REQUESTS, REQUEST_DEADLINE, REQUEST_BOARD, RANKS, TIERS, SMITH, HOME, FIDGET, SPECIAL_NOTES, LORD_ORDER, FOREST_FLOORS, BOARD_JOBS, BOARD_DEADLINE,

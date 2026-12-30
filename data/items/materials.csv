@@ -1,0 +1,6 @@
+id,name,price,traits,random_traits,note
+iron,鉄,20,heavy|sturdy,fireproof|light|brittle|hungry,
+stone,石,8,fireproof|heavy,sturdy|warm|brittle|drafty,
+wood,木,6,light|flammable,sturdy|fireproof|packed|brittle,
+fur,毛皮,15,warm|light,packed|sturdy|drafty|hungry,
+straw,藁,3,cheap|flammable|packed,warm|light|drafty|brittle,
