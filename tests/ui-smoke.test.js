@@ -305,7 +305,7 @@ test('自動で進めて止まった時は、進め始めてからの知らせ�
   u.click({ act: 'pause' });
   assert.match(u.app.innerHTML, /ターン1〜\d+の知らせ\(止まるまで流した分\)/);
   u.click({ act: 'end' });
-  assert.match(u.app.innerHTML, /<h2>ターン\d+の結果<\/h2>/, '1ターンずつ進めた時は、そのターンの結果');
+  assert.match(u.app.innerHTML, /<b>ターン\d+の結果<\/b>/, '1ターンずつ進めた時は、そのターンの結果');
 });
 
 test('鍛冶の計画: 順を選ぶボタンと、今の回りの進みが出る', () => {
@@ -322,7 +322,7 @@ test('鍛冶の計画: 順を選ぶボタンと、今の回りの進みが出る
 test('鍛冶の計画: 打っている途中に変えると「次の回りから」と、今すぐ替えるボタンが出る', () => {
   const u = boot();
   u.click({ act: 'tab', tab: 'smith' });
-  u.click({ act: 'plan-count', w: 'master', t: 'normal', d: '1' }); // 12。腕9を超える
+  u.click({ act: 'plan-count', w: 'master', t: 'normal', d: '-1' }); // 6。2週で9打つので、回りの途中で3週目に入る
   u.click({ act: 'end' });
   if (/data-act="choose"/.test(u.app.innerHTML)) u.click({ act: 'choose', i: '1' });
   u.click({ act: 'end' });
@@ -330,13 +330,13 @@ test('鍛冶の計画: 打っている途中に変えると「次の回りから
   u.click({ act: 'tab', tab: 'smith' });
   assert.strictEqual(savedOf(u).turn, 3, 'お題が来た週は計画を見直せる');
   assert.ok(savedOf(u).smithProg.master > 0, '打っている途中');
-  u.click({ act: 'plan-count', w: 'master', t: 'low', d: '1' });
+  u.click({ act: 'plan-count', w: 'master', t: 'low', d: '-1' });
   assert.match(u.app.innerHTML, /次の回りから/);
   assert.match(u.app.innerHTML, /data-act="plan-now" data-w="master"/);
   u.click({ act: 'plan-now', w: 'master' });
   assert.strictEqual(savedOf(u).smithNext.master, null);
   assert.strictEqual(savedOf(u).smithProg.master, 0);
-  assert.deepStrictEqual(savedOf(u).smithPlan.master, { low: 4, normal: 3 });
+  assert.deepStrictEqual(savedOf(u).smithPlan.master, { low: 2, normal: 1 });
 });
 
 test('休みの行き先を選べて、カードは絵の枠と文の枠で出る', () => {

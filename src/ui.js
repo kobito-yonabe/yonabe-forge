@@ -19,6 +19,7 @@
   const newTabs = new Set(); // 新しく出来るようになった物があるタブ
   const openPanels = new Set(); // 描き直しても、開いた畳みは開いたままにする
   function openAttr(key) { return ' data-key="' + key + '"' + (openPanels.has(key) ? ' open' : ''); }
+  const closedPanels = new Set(); // 最初は開いていて、畳んだら畳んだままにするもの(ターンの結果)
 
   // 自動で進める(作者「ユーザーが止めなければそのまま進む」「イベントだけ選択したら」)
   // 1ターン=1週になってターンが倍になったので、ふつうとはやいを少し速くした(仮)
@@ -52,7 +53,6 @@
     showResult = true;
     state.log.filter((l) => l.kind === 'unlock' && l.turn >= state.turn - 1 && !l.seen).forEach((l) => { newTabs.add(D.UNLOCKS[l.unlock].tab); l.seen = true; });
     save();
-    if (manual) window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   const TABS = [['workshop', '工房'], ['smith', '鍛冶'], ['store', '倉庫'], ['recipes', '資料室'], ['town', '町'], ['guild', 'ギルド'], ['manor', '領主の館']];
@@ -259,9 +259,10 @@
     let logs = state.log.filter((l) => (l.turn >= from && l.turn <= t && !quiet(l) && !busy(l)) || (l.turn === t + 1 && (l.kind === 'event' || l.kind === 'unlock')));
     if (!logs.length) return '';
     if (logs.length > 40) logs = logs.slice(-40);
-    let h = '<section class="box result"><h2>' + (from < t ? 'ターン' + from + '〜' + t + 'の知らせ(止まるまで流した分)' : 'ターン' + t + 'の結果') + '</h2><div class="log">';
+    // 畳める。畳んだら次のターンも畳んだまま(作者「上の情報が多すぎて、実際の操作まで行くのと終わった後、うえに戻るのが手間」)
+    let h = '<details class="box result"' + (closedPanels.has('result') ? '' : ' open') + ' data-close-key="result"><summary><b>' + (from < t ? 'ターン' + from + '〜' + t + 'の知らせ(止まるまで流した分)' : 'ターン' + t + 'の結果') + '</b><span class="muted">(' + logs.length + '件)</span></summary><div class="log">';
     logs.forEach((l) => { h += '<p class="' + (l.kind === 'report' ? 'report' : l.kind === 'unlock' ? 'unlock' : l.kind === 'info' ? 'info' : l.kind === 'role' ? 'role' : l.kind === 'copy' ? 'copy' : '') + '">' + esc(l.text) + '</p>'; });
-    return h + '</div></section>';
+    return h + '</div></details>';
   }
 
   const ACTIONS = { smith: '鍛冶(ポイントを貯める)', chores: '家事', rest: '休む', gather: '町はずれで採取', craft: '作る', mass: '量産(1ターン' + D.ECONOMY.massCount + 'つ)', random: 'でたらめ製作', copy: '素材の複製', research: '調べもの(お題)', recipe: 'レシピで作る(お題)' };
@@ -355,11 +356,11 @@
   function renderPlan() {
     const edit = G.planEditable(state);
     const next = G.nextPlanTurn(state);
-    let h = '<section class="box"><h3>今季の鍛冶の計画</h3><p class="muted">' + (edit ? 'このターンは変えられる。鍛冶の役割の人が、計画を順に打って倉に貯める。1週に打てるのは腕の分で、1回りに何週かかってもよい' : '季節の初めにだけ変えられる。' + (next ? '次は' + next + 'ターン目' : 'この試作では、もう変えられない')) + '</p>';
+    let h = '<section class="box"><h3>今季の鍛冶の計画</h3><p class="muted">' + (edit ? 'このターンは変えられる。鍛冶の役割の人が、計画を順に打って倉に貯める。1週に打てるのは腕の分。1回りは2週で打てる分(腕×3)まで' : '季節の初めにだけ変えられる。' + (next ? '次は' + next + 'ターン目' : 'この試作では、もう変えられない')) + '</p>';
     h += '<table class="lines"><tr><th></th>';
     const tiers = D.TIERS.filter((t) => !t.joint);
     tiers.forEach((t) => { h += '<th>' + t.name + '(' + t.cost + ')</th>'; });
-    h += '<th>1回り/1週</th><th>順</th><th>今の回り</th></tr>';
+    h += '<th>1回り/上限</th><th>順</th><th>今の回り</th></tr>';
     state.workers.forEach((w) => {
       const dr = G.planDraft(state, w.id);
       const a = dr.alloc;
@@ -369,11 +370,11 @@
         const n = a[t.id] || 0;
         if (!open) { h += '<td class="muted">' + (t.only && t.only !== w.id ? '—' : '🔒') + '</td>'; return; }
         h += '<td>' + (edit ? '<button class="mini" data-act="plan-count" data-w="' + w.id + '" data-t="' + t.id + '" data-d="-1"' + (n <= 0 ? ' disabled' : '') + '>−</button> ' : '') + '<b>' + n + '</b>' +
-          (edit ? ' <button class="mini" data-act="plan-count" data-w="' + w.id + '" data-t="' + t.id + '" data-d="1"' + (G.planUsed(a) + t.cost > D.SMITH.planCap ? ' disabled' : '') + '>＋</button>' : '') + '</td>';
+          (edit ? ' <button class="mini" data-act="plan-count" data-w="' + w.id + '" data-t="' + t.id + '" data-d="1"' + (G.planUsed(a) + t.cost > G.planCap(state, w) ? ' disabled' : '') + '>＋</button>' : '') + '</td>';
       });
       const used = G.planUsed(a);
       const cap = G.smithCap(state, w);
-      h += '<td>' + used + '/' + cap + (used > cap ? '<br><span class="muted">' + Math.ceil(used / cap) + '週で1回り</span>' : '') + '</td>';
+      h += '<td>' + used + '/' + G.planCap(state, w) + '<br><span class="muted">1週に' + cap + (used > cap ? '、' + Math.ceil(used / cap) + '週で1回り' : '') + '</span></td>';
       const ord = dr.order;
       const ordName = { high: '高い方から', low: '低い方から' };
       h += '<td>' + (edit ? ['high', 'low'].map((o) => '<button class="mini" data-act="plan-order" data-w="' + w.id + '" data-o="' + o + '"' + (ord === o ? ' disabled' : '') + '>' + ordName[o] + '</button>').join(' ') : ordName[ord]) + '</td>';
@@ -427,11 +428,12 @@
     return h + '<p class="muted">作り方と素材は資料室のレシピ帳に。高のポイントは、お題の話が来たターンに計画へ入れられる</p></section>';
   }
   function makeTiers() {
-    return D.TIERS.filter((t) => G.poolCount(state, t.id) > 0 || t.id === 'low' || t.id === 'normal' || (t.lordOnly && G.lordBase(mk.base) && G.lordWorkOpen(state)));
+    const lv = G.tierIndex((D.BASES[mk.base] || {}).level || 'low');
+    return D.TIERS.filter((t) => G.tierIndex(t.id) >= lv && (G.poolCount(state, t.id) > 0 || t.id === 'low' || t.id === 'normal' || (t.lordOnly && G.lordBase(mk.base) && G.lordWorkOpen(state))));
   }
   function renderMake() {
     if (!state.unlocked.bases.includes(mk.base)) mk.base = state.unlocked.bases[0];
-    if (!makeTiers().some((t) => t.id === mk.tier)) mk.tier = 'low';
+    if (!makeTiers().some((t) => t.id === mk.tier)) mk.tier = G.minTierFor(mk.base, 'low');
     if (mk.aim !== 'auto' && mk.aim !== 'cheap' && (!state.unlocked.aim || !G.aimOptions(mk.base).includes(mk.aim))) mk.aim = 'auto';
     let h = '<section class="box"><h3>まとめて作る(ターンは使わない)</h3><div class="row">';
     h += '<select data-act="mk-base">' + state.unlocked.bases.map((b) => '<option value="' + b + '"' + (mk.base === b ? ' selected' : '') + '>' + D.BASES[b].name + '(難しさ ' + G.tierDef(D.BASES[b].level).name + ')</option>').join('') + '</select>';
@@ -992,6 +994,8 @@
   });
 
   app.addEventListener('toggle', (e) => {
+    const ck = e.target && e.target.dataset && e.target.dataset.closeKey;
+    if (ck) { if (e.target.open) closedPanels.delete(ck); else closedPanels.add(ck); return; }
     const key = e.target && e.target.dataset && e.target.dataset.key;
     if (!key) return;
     if (e.target.open) openPanels.add(key); else openPanels.delete(key);

@@ -372,7 +372,7 @@
 
   // 依頼の品の注文。段階は依頼の決まり(無ければ低)
   function requestLine(def, reqId) {
-    const line = { base: def.base, tier: def.tier || 'low', count: def.count, made: 0, forRequest: reqId, aim: 'auto' };
+    const line = { base: def.base, tier: minTierFor(def.base, def.tier), count: def.count, made: 0, forRequest: reqId, aim: 'auto' };
     const want = def.traits.filter((t) => t !== 'cheap');
     if (want.length) { line.want = want[0]; line.wants = want; }
     if (def.traits.includes('cheap')) line.aim = 'cheap';
@@ -888,11 +888,19 @@
   // 作者「シーズンの初めに計画を立てる」「1ターンで低が12、中が2溜まる」「溜まった鍛治ポイントでまとめて鍛治を行う」
   // 鍛冶の役割では作らない。段階ごとのポイントを貯めて、好きな時にまとめて作る(ターンは使わない)
   function tierDef(id) { return D.TIERS.find((t) => t.id === id); }
+  function tierIndex(id) { return D.TIERS.findIndex((t) => t.id === id); }
+  // 品物を作れる一番下の段階(難しさ)と、依頼の段階の高い方
+  function minTierFor(base, tierId) {
+    const lv = (D.BASES[base] && D.BASES[base].level) || 'low';
+    return tierIndex(tierId || 'low') >= tierIndex(lv) ? (tierId || 'low') : lv;
+  }
   // 1ターンに貯められるポイント = 腕 × 5(仮)。クロは一人だと10が限度(作者)
   function smithCap(state, w) {
     const p = skillOf(w) * D.SMITH.pointsPerSkill;
     return w.id === 'kuro' ? Math.min(p, D.SMITH.kuroCap) : p;
   }
+  // 計画1回りの上限 = 2週で打てる分(半月で腕×3。作者「2週続けてやると前後が終わるので腕の3倍」「腕の上限を超えて設定できてしまう」)
+  function planCap(state, w) { return smithCap(state, w) * 2; }
   // 疲れていると減る
   function smithPoints(state, w) {
     const p = smithCap(state, w);
@@ -991,7 +999,7 @@
       if (!tierOpen(state, t, wid)) return t.name + 'はまだ使えない';
       clean[id] = n;
     }
-    if (planUsed(clean) > D.SMITH.planCap) return '計画の1回りは' + D.SMITH.planCap + 'ポイントまで';
+    if (planUsed(clean) > planCap(state, w)) return w.name + 'の計画の1回りは' + planCap(state, w) + 'ポイントまで(2週で打てる分)';
     putPlan(state, wid, clean, planDraft(state, wid).order);
     return null;
   }
@@ -1096,6 +1104,8 @@
       const exp = tierDef(p.tier).cost * D.SMITH.expPerPoint;
       const who = p.owner === 'both' ? ['master', 'kuro'] : [p.owner];
       who.forEach((id) => { getWorker(state, id).exp += exp / who.length; });
+      // クロは経験を共有する: 工房主の打ったポイントからも少し学ぶ
+      if (p.owner === 'master') getWorker(state, 'kuro').exp += exp * D.SMITH.kuroShare;
     });
     return out;
   }
@@ -1107,6 +1117,8 @@
     if (!state.unlocked.bases.includes(order.base)) return { error: base.name + 'はまだ作れない' };
     const t = tierDef(order.tier);
     if (!t) return { error: '段階を選んで' };
+    // 品物の難しさより下の段階では作れない(剣・鎧・炉は普以上。作者「普通の品質のものも、低の鍛治ポイントで作れてしまい」)
+    if (tierIndex(t.id) < tierIndex(base.level || 'low')) return { error: base.name + 'は' + tierDef(base.level).name + '以上のポイントで作る(難しさ ' + tierDef(base.level).name + ')' };
     const lord = !!(order.lord || (t.lordOnly && lordBase(order.base)));
     if (t.lordOnly && !(lordBase(order.base) && lordWorkOpen(state))) return { error: t.name + 'は領主の品(物納の剣・鎧)にだけ使える' };
     const count = Math.floor(order.count || 0);
@@ -1419,7 +1431,7 @@
     while (state.requests.length < D.REQUEST_BOARD.limit) {
       const ok = (state.offers || []).filter((o) => {
         const def = requestDef(o.id);
-        const t = tierDef(def.tier || 'low');
+        const t = tierDef(minTierFor(def.base, def.tier));
         return !offerLocked(state, def) && state.unlocked.bases.includes(def.base) && !t.lordOnly && spare(t.id) >= def.count;
       }).sort((a, b) => b.reward - a.reward);
       if (!ok.length) break;
@@ -2013,7 +2025,7 @@
     takeMaterial, addLot, autoTown, setSetting, ROLE_UNTIL, setNext, planLabel,
     nameTraits, hiddenTraits, salaryOf, buyShopFurnace,
     checkUnlocks, isUnlocked, choiceDef, cardDef, placeOpen, canChoose, resolveChoice,
-    tierDef, smithPoints, smithCap, autoBuyCost, tierOpen, planEditable, nextPlanTurn, planUsed, planSeq, smithProgress, planDraft, applyNextNow, setSmithOrder, setSmithPlan, setJoint, bothSmithing, poolValue, poolCount, pointsAvail, usableTiers, takePoints, makeOrderCheck, makeItems, makeForRequest, makeRecipe, requestOrder, lordWorkOpen, lordBase, rankOf, rankIndexOf, offerLocked, rewardOf, refreshOffers, acceptRequest, kuroPick, addTownRequest,
+    tierDef, tierIndex, minTierFor, planCap, smithPoints, smithCap, autoBuyCost, tierOpen, planEditable, nextPlanTurn, planUsed, planSeq, smithProgress, planDraft, applyNextNow, setSmithOrder, setSmithPlan, setJoint, bothSmithing, poolValue, poolCount, pointsAvail, usableTiers, takePoints, makeOrderCheck, makeItems, makeForRequest, makeRecipe, requestOrder, lordWorkOpen, lordBase, rankOf, rankIndexOf, offerLocked, rewardOf, refreshOffers, acceptRequest, kuroPick, addTownRequest,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.KoboGame = api;

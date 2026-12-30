@@ -780,7 +780,7 @@ test('鍛冶の計画: 季節の初めに段階ごとの枠を決め、鍛冶の
   assert.deepStrictEqual(s.smithPlan.master, { low: 3, normal: 2 });
   assert.deepStrictEqual(s.smithPlan.kuro, { low: 3 });
   assert.strictEqual(G.poolValue(s), 10, '始めから倉に10(作者「開始時点で鍛治ポイントは10くらい」)');
-  assert.match(G.setSmithPlan(s, 'master', { low: 61 }), /60ポイントまで/, '1回りの上限は60(仮)');
+  assert.match(G.setSmithPlan(s, 'master', { normal: 4 }), /9ポイントまで\(2週で打てる分\)/, '1回りの上限は2週で打てる分=腕×3(作者「腕の上限を超えて設定できてしまう」)');
   assert.strictEqual(G.setSmithPlan(s, 'master', { low: 3, normal: 2 }), null);
   s.plans.master = { action: 'smith', until: 'cycle' };
   s.plans.kuro = { action: 'smith', until: 'cycle' };
@@ -1123,4 +1123,26 @@ test('イベント指示カード: カードの形がそろっている(足し�
     assert.ok(Array.isArray(c.lines) && c.lines.length, c.id + ': 文の枠');
     assert.ok(c.choices.length >= 1 && c.choices.every((o) => o.label && o.effect), c.id + ': 選択肢');
   });
+});
+
+test('難しさより下の段階では作れない: 剣は普以上。依頼も普以上で作る', () => {
+  // 作者「普通の品質のものも、低の鍛治ポイントで作れてしまい依頼はこなせる」
+  const s = openAll(G.newGame(87));
+  s.money = 9999;
+  s.pool = [{ owner: 'master', tier: 'low', n: 20, turn: 1 }];
+  assert.match(G.makeItems(s, { base: 'sword', tier: 'low', count: 1 }).error, /剣は普以上のポイントで作る/);
+  assert.strictEqual(G.makeItems(s, { base: 'pot', tier: 'low', count: 1 }).error, undefined, '鍋は低で作れる');
+  assert.strictEqual(G.minTierFor('sword', 'low'), 'normal');
+  assert.strictEqual(G.minTierFor('sword', 'good'), 'good');
+  assert.strictEqual(G.minTierFor('pot', undefined), 'low');
+});
+
+test('クロは経験を共有する: 工房主のポイントを使うと、クロにも経験が少し入る', () => {
+  const s = openAll(G.newGame(88));
+  s.money = 9999;
+  s.pool = [{ owner: 'master', tier: 'normal', n: 4, turn: 1 }];
+  const k = G.getWorker(s, 'kuro');
+  const before = k.exp;
+  G.makeItems(s, { base: 'sword', tier: 'normal', count: 4 });
+  assert.ok(Math.abs(k.exp - before - 4 * 3 * D.SMITH.expPerPoint * D.SMITH.kuroShare) < 1e-9);
 });
