@@ -362,7 +362,7 @@
     const tiers = D.TIERS.filter((t) => !t.joint);
     tiers.forEach((t) => { h += '<th>' + t.name + '(' + t.cost + ')</th>'; });
     h += '<th>1回り/上限</th><th>順</th><th>今の回り</th></tr>';
-    state.workers.forEach((w) => {
+    state.workers.filter((w) => w.id === 'master' || w.id === 'kuro').forEach((w) => {
       const dr = G.planDraft(state, w.id);
       const a = dr.alloc;
       h += '<tr><td>' + esc(w.name) + (state.smithNext[w.id] ? '<br><span class="muted">次の回りから</span>' : '') + '</td>';
@@ -498,7 +498,9 @@
   }
 
   function actionsFor(wid) {
+    const wdef = D.WORKERS.find((x) => x.id === wid);
     return Object.keys(ACTIONS).filter((v) => {
+      if (wdef && wdef.can && !wdef.can.includes(v)) return false; // ねいろは家事・採取・休むだけ
       if (v === 'craft' || v === 'mass') return false; // 作るのは鍛冶ポイントの割り振りで(12/29)
       if ((v === 'mass' || v === 'random' || v === 'copy') && wid !== 'kuro') return false;
       if (v === 'copy' && (!state.unlocked.copy || !state.lots.length)) return false;
@@ -737,7 +739,9 @@
       const nfs = x.base === 'furnace' || x.forLord ? '' : '<label class="chk nfs"><input type="checkbox" data-act="nfs" data-ids="' + ids.join(',') + '"' + (x.notForSale ? ' checked' : '') + '> 非売品</label>';
       const rsv = G.reservedFor(state, x);
       h += '<li class="item-row"><div class="item-main">' + (rsv ? '<span class="next">取り置き: ' + esc(G.requestDef(rsv).who) + '</span> ' : '') + '<span class="q-' + x.quality + '">[' + qName(x.quality) + (x.score !== undefined ? ' ' + x.score : '') + ']</span> ' + esc(x.name) + (n > 1 ? ' <b>×' + n + '</b>' : '') +
-        (hidden.length ? ' <span class="muted">ほかに' + hidden.map((t) => D.TRAITS[t].name).join('・') + '</span>' : '') +
+        // 名前に出ない個性(4つ目から)は、詳細でレア度とLvを見せる(作者「4つ目以降はアイテムの詳細見ないとわからない」)
+        (x.traits.length ? ' <details class="traits"><summary class="muted">個性' + x.traits.length + (hidden.length ? '(名前に出ないもの' + hidden.length + ')' : '') + '</summary>' +
+          x.traits.map((t) => '<span class="trait r-' + ((D.TRAITS[t].rarity) || 'normal') + '">' + esc(D.TRAITS[t].name) + (G.traitLvOf(x, t) > 1 ? ' Lv' + G.traitLvOf(x, t) : '') + '<small>' + G.traitRarity(t).name + '</small></span>').join('') + '</details>' : '') +
         (x.notes && x.notes.length ? ' <span class="muted">※' + esc(x.notes.join('、')) + '</span>' : '');
       if (selling && !x.notForSale && !x.forLord) h += '<div class="row"><button data-act="sell" data-id="' + x.id + '"' + (state.soldThisTurn >= D.ECONOMY.sellLimit ? ' disabled' : '') + '>売る ' + G.sellPrice(state, x) + '</button></div>';
       else if (!selling && x.base === 'furnace') h += '<div class="row"><button data-act="furnace" data-id="' + x.id + '">工房に据える</button><span class="muted">据えると品質+' + G.furnaceBonusOf(x) + '(今の炉は+' + G.furnaceBonus(state) + ')</span></div>';

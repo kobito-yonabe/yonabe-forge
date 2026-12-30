@@ -7,6 +7,11 @@
   // クロの見た目は クロの設定: 銀白の髪、尖った耳、透けた羽、丸眼鏡、青緑のベスト、赤茶のエプロン、歯車のペンダント、腰の工具入れ、金槌。
   // 小人なので、工房主より小さく描く。動く所には class を付けて、CSS で動かす(arm=金槌の腕、wing=羽、eye=まばたき、snack=お菓子)。
   function figure(kind) {
+    // ねいろは絵が来るまで、名前の札だけ(キャラクターの絵はねいろ・絵の係)
+    if (kind === 'neiro') {
+      return '<svg class="fig neiro" viewBox="0 0 80 100" aria-hidden="true"><rect x="14" y="30" width="52" height="56" rx="10" fill="#efe6f5" stroke="#a48cb8" stroke-dasharray="4 3"/>' +
+        '<text x="40" y="62" text-anchor="middle" font-size="13" fill="#6a5580">ねいろ</text><text x="40" y="78" text-anchor="middle" font-size="9" fill="#8a7a9a">絵は後で</text></svg>';
+    }
     if (kind === 'master') {
       return '<svg class="fig master" viewBox="0 0 80 100" aria-hidden="true">' +
         // 足と靴

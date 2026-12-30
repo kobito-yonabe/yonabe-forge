@@ -18,10 +18,10 @@ function quiet(s) {
 }
 const pay = D.ECONOMY.salary - D.ECONOMY.snackCost;
 
-test('試作の範囲の数(仕様書16章): 基本形6・素材5・特性12・28ターン(1ターン=1週)', () => {
+test('試作の範囲の数(仕様書16章): 基本形6・素材5・特性13(紋章入りを足した)・28ターン(1ターン=1週)', () => {
   assert.deepStrictEqual(Object.keys(D.BASES).map((b) => D.BASES[b].name), ['剣', '鎧', '鍋', '外套', '煉瓦', '炉']);
   assert.strictEqual(Object.keys(D.MATERIALS).length, 5);
-  assert.strictEqual(Object.keys(D.TRAITS).length, 12);
+  assert.strictEqual(Object.keys(D.TRAITS).length, 13);
   assert.strictEqual(D.TOTAL_TURNS, 28);
   assert.strictEqual(D.SEASONS.reduce((a, s) => a + s.turns, 0), 28);
   assert.strictEqual(D.FOREST_FLOORS.length, 10);
@@ -265,11 +265,15 @@ test('市場で売れるのは1ターンに決まった数まで', () => {
   assert.ok(!G.sellItem(s, s.items[0].id).error, '次のターンはまた売れる');
 });
 
-test('名前に出す特性は3つまで。困った特性は必ず入る', () => {
-  const item = { base: 'sword', mats: ['iron'], traits: ['sturdy', 'light', 'heavy', 'flame', 'hungry'] };
-  assert.deepStrictEqual(G.nameTraits(item), ['sturdy', 'light', 'hungry']);
-  assert.deepStrictEqual(G.hiddenTraits(item), ['heavy', 'flame']);
-  assert.strictEqual(G.itemName(item), '鉄でできた、丈夫で軽くてお腹が空く剣');
+test('名前に出す特性は3つまで。レア度が高い順、同じなら品質(Lv)が高い順。4つ目からは詳細で', () => {
+  // 作者「名前は個性を全部出すよりレア度が高く、同じレア度の場合は品質が高いもの優先に３つまでつく、4つ目以降はアイテムの詳細見ないとわからない」
+  const item = { base: 'sword', mats: ['iron'], traits: ['sturdy', 'light', 'heavy', 'flame', 'hungry'], traitLv: { heavy: 3, hungry: 2 } };
+  assert.deepStrictEqual(G.nameTraits(item), ['heavy', 'flame', 'hungry'], '焔(レア)、重いLv3、お腹が空くLv2');
+  assert.deepStrictEqual(G.hiddenTraits(item), ['sturdy', 'light']);
+  assert.strictEqual(G.itemName(item), '鉄でできた、重くてお腹が空く焔の剣');
+  const lord = { base: 'sword', mats: ['iron'], traits: ['sturdy', 'light', 'warm', 'crest'] };
+  assert.strictEqual(G.traitRarity('crest').name, 'スーパーレア');
+  assert.ok(G.nameTraits(lord).includes('crest'), 'スーパーレアは必ず名前に出る');
 });
 
 test('季節で依頼が変わる: 春は鍋・煉瓦・炉、夏は剣・鎧・外套が出やすい', () => {
@@ -1159,10 +1163,10 @@ test('採取の腕: 拾った数で上がり、量と個性のLvが上がりや�
   const make = (lv) => {
     const t = openAll(G.newGame(92));
     t.money = 9999;
-    t.pool = [{ owner: 'master', tier: 'low', n: 1, turn: 1 }];
+    t.pool = [{ owner: 'master', tier: 'normal', n: 1, turn: 1 }];
     t.materials.stone = 0; t.lots = [];
-    G.addLot(t, 'stone', ['sturdy'], lv);
-    return G.makeItems(t, { base: 'brick', tier: 'low', count: 1, mats: ['stone', null] }).items[0];
+    G.addLot(t, 'stone', ['warm'], lv);
+    return G.makeItems(t, { base: 'brick', tier: 'normal', count: 1, mats: ['stone', null], aim: 'warm' }).items[0];
   };
   assert.ok(make(3).score > make(1).score, 'Lv3の方が品質の数が高い');
   const g = quiet(G.newGame(93));
@@ -1201,4 +1205,42 @@ test('クロは経験を共有する: 工房主のポイントを使うと、ク
   const before = k.exp;
   G.makeItems(s, { base: 'sword', tier: 'normal', count: 4 });
   assert.ok(Math.abs(k.exp - before - 4 * 3 * D.SMITH.expPerPoint * D.SMITH.kuroShare) < 1e-9);
+});
+
+test('領主の品(高のポイント)には、スーパーレアの個性「紋章入り」が付く', () => {
+  const s = openAll(G.newGame(94));
+  s.money = 9999;
+  s.pool = [{ owner: 'master', tier: 'good', n: 2, turn: 1 }];
+  const r = G.makeItems(s, { base: 'sword', tier: 'good', count: 1 });
+  assert.strictEqual(r.error, undefined);
+  assert.ok(r.items[0].traits.includes('crest'));
+  assert.match(r.items[0].name, /紋章入り/);
+});
+
+test('素材の個性のLvは品物に残る', () => {
+  const s = openAll(G.newGame(95));
+  s.money = 9999;
+  s.pool = [{ owner: 'master', tier: 'normal', n: 1, turn: 1 }];
+  s.materials.stone = 0; s.lots = [];
+  G.addLot(s, 'stone', ['warm'], 2);
+  const it = G.makeItems(s, { base: 'brick', tier: 'normal', count: 1, mats: ['stone', null], aim: 'warm' }).items[0];
+  assert.ok(it.traits.includes('warm'), it.name);
+  assert.strictEqual(G.traitLvOf(it, 'warm'), 2);
+});
+
+test('ねいろのお手伝い: 途中から来て、家事と採取ができる。鍛冶はできない', () => {
+  // 作者「途中でねいろがお手伝いにくる。鍛冶はできないが家事と採取はできる」
+  const s = quiet(G.newGame(96));
+  assert.strictEqual(G.getWorker(s, 'neiro'), undefined, '最初はいない');
+  const join = D.WORKERS.find((w) => w.id === 'neiro').joinTurn;
+  while (s.turn < join) { if (s.choice) G.resolveChoice(s, 0); G.endTurn(s); }
+  assert.ok(G.getWorker(s, 'neiro'), join + 'ターン目に来る');
+  assert.ok(s.log.some((l) => l.text.startsWith('ねいろがお手伝いに来た')));
+  assert.match(G.setPlan(s, 'neiro', { action: 'smith' }), /鍛冶はできない/);
+  assert.strictEqual(G.setPlan(s, 'neiro', { action: 'chores', until: 'cycle' }), null);
+  const home = s.home;
+  if (s.choice) G.resolveChoice(s, 0);
+  G.endTurn(s);
+  assert.ok(s.log.some((l) => l.text.startsWith('ねいろ: 家事をした')));
+  assert.ok(s.home >= home - D.HOME.decay);
 });

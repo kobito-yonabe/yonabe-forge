@@ -170,3 +170,12 @@ button.mini { padding: 2px 8px; min-width: 32px; min-height: 32px; }
 /* ターンの結果は畳める */
 details.result > summary { cursor: pointer; list-style: revert; }
 details.result > summary b { font-size: 16px; margin-right: 6px; }
+
+/* 個性のレア度 */
+details.traits { display: inline-block; }
+.trait { display: inline-block; border: 1px solid #cbbfa8; border-radius: 4px; padding: 0 4px; margin: 2px 3px 0 0; }
+.trait small { margin-left: 3px; color: #8a7a60; }
+.trait.r-rare { border-color: #b86b1e; }
+.trait.r-super { border-color: #7a3fb8; background: #f3ecfb; }
+.trait.r-legend { border-color: #b8961e; background: #fbf6e2; }
+.fig.neiro { width: 68px; height: 85px; }

@@ -362,3 +362,17 @@ test('休みの行き先を選べて、カードは絵の枠と文の枠で出�
   v.ctx.KoboData.EVENT_CARDS[0].art.image = null;
   assert.ok(G);
 });
+
+test('ねいろが来ると工房に出て、選べるのは家事・採取・休むだけ。鍛冶の計画の表には出ない', () => {
+  const u = boot();
+  for (let i = 0; i < 9; i++) { if (/data-act="choose"/.test(u.app.innerHTML)) u.click({ act: 'choose', i: '0' }); u.click({ act: 'end' }); }
+  if (/data-act="choose"/.test(u.app.innerHTML)) u.click({ act: 'choose', i: '0' });
+  u.click({ act: 'tab', tab: 'workshop' });
+  assert.match(u.app.innerHTML, /<b>ねいろ<\/b>/);
+  const sel = u.app.innerHTML.match(/<select data-act="action" data-w="neiro">([\s\S]*?)<\/select>/)[1];
+  assert.doesNotMatch(sel, /value="smith"/);
+  assert.match(sel, /value="chores"/);
+  assert.match(sel, /value="gather"/);
+  u.click({ act: 'tab', tab: 'smith' });
+  assert.doesNotMatch(u.app.innerHTML, /data-w="neiro" data-t=/);
+});

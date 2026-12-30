@@ -69,7 +69,7 @@
     light: { name: '軽い', te: '軽くて', adj: '軽い', kind: 'good', value: { home: 0, carry: 2, fight: 1 } },
     warm: { name: '温かい', te: '温かくて', adj: '温かい', kind: 'good', value: { home: 2, carry: 2, fight: 0 } },
     fireproof: { name: '火に強い', te: '火に強くて', adj: '火に強い', kind: 'good', value: { home: 2, carry: 1, fight: 1 } },
-    flame: { name: '焔', te: '焔をまとって', adj: '焔の', kind: 'good', value: { home: 1, carry: 0, fight: 3 }, noun: true },
+    flame: { name: '焔', te: '焔をまとって', adj: '焔の', kind: 'good', value: { home: 1, carry: 0, fight: 3 }, noun: true, rarity: 'rare' },
     packed: { name: 'ぎっしり詰まった', te: 'ぎっしり詰まって', adj: 'ぎっしり詰まった', kind: 'mixed', value: { home: 2, carry: -1, fight: 1 } },
     heavy: { name: '重い', te: '重くて', adj: '重い', kind: 'mixed', value: { home: 1, carry: -2, fight: 0 } },
     flammable: { name: 'よく燃える', te: 'よく燃えて', adj: 'よく燃える', kind: 'mixed', value: { home: -1, carry: -1, fight: 0 } },
@@ -77,6 +77,16 @@
     brittle: { name: '脆い', te: '脆くて', adj: '脆い', kind: 'bad', value: { home: -2, carry: -2, fight: -2 } },
     drafty: { name: '隙間風が吹く', te: '隙間風が吹いて', adj: '隙間風が吹く', kind: 'bad', value: { home: -2, carry: -1, fight: 0 } },
     hungry: { name: 'お腹が空く', te: 'お腹が空いて', adj: 'お腹が空く', kind: 'bad', value: { home: -1, carry: -1, fight: -1 } },
+    // スーパーレア: 領主の品(高のポイントで作った物納・お題の品)にだけ付く(作者「領主の依頼のアイテムのようなものスーパーレア」)
+    crest: { name: '紋章入り', te: '紋章入りで', adj: '紋章入りの', kind: 'good', value: { home: 1, carry: 1, fight: 2 }, noun: true, rarity: 'super' },
+  };
+  // 個性のレア度(作者「丈夫とかのノーマルと、焔みたいなレア、領主の依頼のアイテムのようなものスーパーレア、国宝級のものレジェンダリー」)。
+  // rarity が無い個性はノーマル。試作はスーパーレアまで(レジェンダリーは名前だけ)
+  const RARITIES = {
+    normal: { name: 'ノーマル', rank: 0 },
+    rare: { name: 'レア', rank: 1 },
+    super: { name: 'スーパーレア', rank: 2 },
+    legend: { name: 'レジェンダリー', rank: 3 },
   };
   const BAD_TRAITS = ['brittle', 'drafty', 'hungry'];
 
@@ -239,6 +249,8 @@
   const WORKERS = [
     { id: 'master', name: '工房主', skill: 3 },
     { id: 'kuro', name: 'クロ', skill: 1 },
+    // ねいろのお手伝い(作者「途中でねいろがお手伝いにくる。鍛冶はできないが家事と採取はできる」)。来る週は仮
+    { id: 'neiro', name: 'ねいろ', skill: 1, joinTurn: 9, can: ['chores', 'gather', 'rest'] },
   ];
 
   // 出来ることが増える(仮)。条件は game.js の UNLOCK_RULES
@@ -347,7 +359,7 @@
   };
 
   const data = {
-    SEASONS, TOTAL_TURNS, MATERIALS, TRAITS, BAD_TRAITS, BASES, QUALITIES, FURNACE_TOOL_TRAIT,
+    SEASONS, TOTAL_TURNS, MATERIALS, TRAITS, RARITIES, BAD_TRAITS, BASES, QUALITIES, FURNACE_TOOL_TRAIT,
     MAT_RANDOM, LOT_CHANCE, COPY_COST, COPY_SKILL, COPY_SCENES, VACATIONS, GATHER, EVENT_CARDS,
     UNLOCKS, START_BASES, CHOICES, QUEST, RESEARCH, RECIPES, QUEST_MATS, RUMOR_COST, QUEST_ACCEPT_CHANCE, RUMOR_MISS, SEASON_BASES, SHOP_FURNACE, NAME_TRAIT_LIMIT,
     TOWN_REQUESTS, REQUEST_DEADLINE, REQUEST_BOARD, RANKS, TIERS, SMITH, HOME, FIDGET, SPECIAL_NOTES, LORD_ORDER, FOREST_FLOORS, BOARD_JOBS, BOARD_DEADLINE,

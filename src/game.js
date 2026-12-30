@@ -23,7 +23,7 @@
       over: false,
       money: D.ECONOMY.startMoney,
       rep: { lord: 30, town: 30, outer: 10 },
-      workers: D.WORKERS.map((w) => ({ id: w.id, name: w.name, baseSkill: w.skill, exp: 0, mood: 80 })),
+      workers: D.WORKERS.filter((w) => !w.joinTurn).map((w) => ({ id: w.id, name: w.name, baseSkill: w.skill, exp: 0, mood: 80 })),
       materials: { iron: 2, stone: 3, wood: 3, fur: 1, straw: 4 },
       items: [],
       nextItemId: 1,
@@ -98,6 +98,16 @@
     { id: 'quest', when: (s) => s.turn >= D.QUEST.arrive, apply: (s) => { s.quest.active = true; s.planOpen = s.turn; addLog(s, 'event', D.QUEST.who + 'のお題「' + D.QUEST.title + '」: ' + D.QUEST.text + '。期日は' + D.QUEST.deadlineText); } },
   ];
 
+  // 途中で来る人(ねいろのお手伝い)
+  function checkJoins(state) {
+    D.WORKERS.filter((d) => d.joinTurn && state.turn >= d.joinTurn && !getWorker(state, d.id)).forEach((d) => {
+      state.workers.push({ id: d.id, name: d.name, baseSkill: d.skill, exp: 0, mood: 80 });
+      state.plans[d.id] = { action: 'gather', until: 'cycle', progress: 0 };
+      state.nextPlans[d.id] = null;
+      state.held[d.id] = null;
+      addLog(state, 'event', d.name + 'がお手伝いに来た。家事と採取ならできる(鍛冶はできない)。最初は採取');
+    });
+  }
   function checkUnlocks(state) {
     state.unlockedIds = state.unlockedIds || [];
     UNLOCK_RULES.forEach((r) => {
@@ -756,12 +766,15 @@
     return phrase ? head + '、' + phrase + base : head + base;
   }
 
-  // 名前に出す特性は3つまで。困った特性を先に(ねいろの案、作者「全部入れる」)
+  // 個性のレア度とLv
+  function traitRarity(t) { return D.RARITIES[(D.TRAITS[t] && D.TRAITS[t].rarity) || 'normal']; }
+  function traitLvOf(item, t) { return (item.traitLv && item.traitLv[t]) || 1; }
+  // 名前に出す特性は3つまで。レア度が高い順、同じなら品質(Lv)が高い順(作者「名前は個性を全部出すよりレア度が高く、同じレア度の場合は品質が高いもの優先に３つまでつく、4つ目以降はアイテムの詳細見ないとわからない」)。
+  // 前のねいろの案(困った特性を先に)は、この決まりに置き換えた
   function nameTraits(item) {
-    const bad = item.traits.filter((t) => D.TRAITS[t].kind === 'bad');
-    const rest = item.traits.filter((t) => D.TRAITS[t].kind !== 'bad');
-    const pickSet = bad.concat(rest).slice(0, D.NAME_TRAIT_LIMIT);
-    // 選ぶ時は困った特性を先に。並びは付いた順のまま(例: 重くてお腹が空く焔の剣)
+    const ranked = item.traits.map((t, i) => ({ t, i })).sort((a, b) => (traitRarity(b.t).rank - traitRarity(a.t).rank) || (traitLvOf(item, b.t) - traitLvOf(item, a.t)) || (a.i - b.i));
+    const pickSet = ranked.slice(0, D.NAME_TRAIT_LIMIT).map((x) => x.t);
+    // 並びは付いた順のまま(例: 重くてお腹が空く焔の剣)
     return item.traits.filter((t) => pickSet.includes(t));
   }
   function hiddenTraits(item) {
@@ -832,6 +845,8 @@
   function checkRole(state, workerId, plan) {
     if (state.over) return 'もう終わっている';
     if (!getWorker(state, workerId)) return '人がいない';
+    const wdef = D.WORKERS.find((x) => x.id === workerId);
+    if (wdef && wdef.can && !wdef.can.includes(plan.action)) return wdef.name + 'は' + wdef.can.map((a) => ({ chores: '家事', gather: '採取', rest: '休む' }[a] || a)).join('・') + 'だけ(鍛冶はできない)';
     if (plan.action === 'mass' && workerId !== 'kuro') return '量産はクロの仕事';
     if (plan.action === 'mass' && !state.unlocked.mass) return '量産はまだできない';
     if (plan.action === 'random' && workerId !== 'kuro') return 'でたらめ製作はクロの仕事';
@@ -1177,14 +1192,18 @@
       pts.forEach((p) => { used[p.tier] = (used[p.tier] || 0) + 1; });
       const owner = pts[0].owner === 'both' ? getWorker(state, 'kuro') : getWorker(state, pts[0].owner);
       const extraTraits = [];
-      // 個性のLv: 良い個性はLvの分だけ品質の数と評価額が上がり、困った個性は下がる
-      let matLv = 0;
+      const lvMap = {};
+      // 個性のLv: 品物に残った個性について、良い個性はLvの分だけ品質の数と評価額が上がり、困った個性は下がる
       chk.mats.filter(Boolean).forEach((m) => {
         const info = { lv: 1 };
         const got = takeMaterial(state, m, line.base, null, info) || [];
-        got.forEach((t) => { extraTraits.push(t); matLv += (info.lv - 1) * (D.TRAITS[t].kind === 'bad' ? -1 : 1); });
+        got.forEach((t) => { extraTraits.push(t); if (info.lv > (lvMap[t] || 1)) lvMap[t] = info.lv; });
       });
-      const item = makeSmithItem(state, owner, Object.assign({}, line, { matLv }), chk.mats, extraTraits);
+      const item = makeSmithItem(state, owner, Object.assign({}, line, { lvMap }), chk.mats, extraTraits);
+      // 素材の個性のLvを品物に残す(名前の並びと詳細に使う)
+      const tl = {};
+      item.traits.forEach((t) => { if (lvMap[t] > 1) tl[t] = lvMap[t]; });
+      if (Object.keys(tl).length) item.traitLv = tl;
       applyAim(state, item, line);
       if (owner.id === 'kuro' && state.unlocked.mass && i > 0) {
         // まとめて作ると、クロがたまにしれっと改善(最初の1回は必ず)
@@ -1192,7 +1211,12 @@
         if (first || rand(state) < D.ECONOMY.improveChance) { if (improve(state, item, chk.mats)) state.firstImproveDone = true; }
       }
       if (line.forRequest) item.forRequest = line.forRequest;
-      if (tierDef(chk.tier).lordOnly) { item.forLord = true; item.notes.push('領主の品'); }
+      if (tierDef(chk.tier).lordOnly) {
+        item.forLord = true;
+        item.notes.push('領主の品');
+        // スーパーレアの個性「紋章入り」(作者「今回は依頼用のスーパーレアまで」)
+        if (!item.traits.includes('crest')) { item.traits.push('crest'); item.name = itemName(item); }
+      }
       state.items.push(item);
       made.push(item);
       state.stats.made++;
@@ -1216,10 +1240,12 @@
     }
     // 特別: 素材に無い強い特性が、たまたま付いてしまう
     if (q.id === 'special') {
-      const strong = Object.keys(D.TRAITS).filter((t) => D.TRAITS[t].kind !== 'bad' && t !== 'cheap' && !traits.includes(t) && traitScore(line.base, t) > 0);
+      const strong = Object.keys(D.TRAITS).filter((t) => D.TRAITS[t].kind !== 'bad' && t !== 'cheap' && D.TRAITS[t].rarity !== 'super' && !traits.includes(t) && traitScore(line.base, t) > 0);
       for (let i = 0; i < 2 && strong.length; i++) traits.push(strong.splice(Math.floor(rand(state) * strong.length), 1)[0]);
       notes.push(pick(state, D.SPECIAL_NOTES));
     }
+    const lvMap = line.lvMap || {};
+    const matLv = traits.reduce((a, t) => a + ((lvMap[t] || 1) - 1) * (D.TRAITS[t].kind === 'bad' ? -1 : 1), 0);
     const bad = q.badChance - skillOf(w) * 0.02 - (line.extra || 0) * 0.05;
     if (rand(state) < bad) {
       const b = pick(state, D.BAD_TRAITS);
@@ -1229,7 +1255,7 @@
     const qi = qualityIndex(q.id);
     const next = D.QUALITIES[qi + 1] && q.id !== 'special' ? D.QUALITIES[qi + 1].min - 1 : 999;
     const floor = q.id === 'special' ? 100 : q.min;
-    const score = Math.max(floor, Math.min(next, floor + skillOf(w) * 2 + (line.extra || 0) * 4 + furnaceBonus(state) + (line.matLv || 0) * D.GATHER.traitLvScore + randInt(state, 0, 8)));
+    const score = Math.max(floor, Math.min(next, floor + skillOf(w) * 2 + (line.extra || 0) * 4 + furnaceBonus(state) + matLv * D.GATHER.traitLvScore + randInt(state, 0, 8)));
     const item = {
       id: state.nextItemId++,
       base: line.base,
@@ -1238,7 +1264,7 @@
       quality: q.id,
       score,
       made: state.turn,
-      bonus: Math.round(Math.max(0, (line.extra || 0) * D.SMITH.extraBonus + skillOf(w) * D.SMITH.skillBonus + furnaceBonus(state) * 0.01 + (line.matLv || 0) * D.GATHER.traitLvBonus) * 100) / 100,
+      bonus: Math.round(Math.max(0, (line.extra || 0) * D.SMITH.extraBonus + skillOf(w) * D.SMITH.skillBonus + furnaceBonus(state) * 0.01 + matLv * D.GATHER.traitLvBonus) * 100) / 100,
     };
     item.name = itemName(item);
     item.notes = notes;
@@ -1695,7 +1721,7 @@
       resolveChoice(state, c.options.length - 1);
     }
     state.roleEnded = [];
-    const order = ['master', 'kuro'];
+    const order = state.workers.map((w) => w.id);
     order.forEach((wid) => {
       const w = getWorker(state, wid);
       const role = state.plans[wid] || { action: 'rest', until: 'full' };
@@ -1794,6 +1820,7 @@
     const se = seasonOf(state.turn);
     if (se.index === 1) addLog(state, 'event', se.name + 'になった');
     checkUnlocks(state);
+    checkJoins(state);
     openChoice(state);
     openCard(state);
     refreshOffers(state);
@@ -2054,7 +2081,7 @@
     lotName, lotScore, lotKey, lotTags, toggleFavorite, isFavorite, recommendLots, previewMaterials, preferWorkshop, studyInfo, studyProgress, pieceName, pieceLevel, setNotForSale, sellSurplus, autoUsable, reservedFor,
     takeMaterial, addLot, autoTown, setSetting, ROLE_UNTIL, setNext, planLabel,
     nameTraits, hiddenTraits, salaryOf, buyShopFurnace,
-    checkUnlocks, isUnlocked, choiceDef, cardDef, placeOpen, gatherLv, gatherOne, canChoose, resolveChoice,
+    checkUnlocks, checkJoins, nameTraits, traitRarity, traitLvOf, isUnlocked, choiceDef, cardDef, placeOpen, gatherLv, gatherOne, canChoose, resolveChoice,
     tierDef, tierIndex, minTierFor, planCap, smithPoints, smithCap, autoBuyCost, tierOpen, planEditable, nextPlanTurn, planUsed, planSeq, smithProgress, planDraft, applyNextNow, setSmithOrder, setSmithPlan, setJoint, bothSmithing, poolValue, poolCount, pointsAvail, usableTiers, takePoints, makeOrderCheck, makeItems, makeForRequest, makeRecipe, requestOrder, lordWorkOpen, lordBase, rankOf, rankIndexOf, offerLocked, rewardOf, refreshOffers, acceptRequest, kuroPick, addTownRequest,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
