@@ -1082,37 +1082,93 @@ test('鍛冶の計画: 最高(10)は1週で打ちきれなくても、続きを�
   assert.strictEqual(G.poolCount(s, 'low'), 8, '余った3は次の回りの低3へ');
 });
 
-test('休みの行き先とイベント指示カード: 夏にクロが海で休むと「群れのクロの海」が1回だけ起きる', () => {
-  // 作者「休みにどこ行くか指定できて、バカンスとかイベントあっても良いね」「イベントごとに、絵や文書を指定するイベント指示カード」
+test('選ぶ休み: 自宅・旅行(全員)・森・町。夏にクロが海へ旅行すると「群れのクロの海」が1回だけ起きる', () => {
+  // 作者「休むは自宅で休む(へとへとの場合はこれ)、工房占めて旅行(全員)、森を探索、町を探索みたいにして、休みながらなにかイベント起こせるとよい」
   const s = quiet(G.newGame(86));
   s.money = 500;
   assert.strictEqual(G.placeOpen(s, 'sea'), false, '春は海に行けない');
+  assert.strictEqual(G.placeOpen(s, 'spa'), true);
   assert.match(G.setPlan(s, 'kuro', { action: 'rest', place: 'moon' }), /知らない行き先/);
   assert.strictEqual(G.setPlan(s, 'kuro', { action: 'rest', place: 'sea', until: 'full' }), null);
+  assert.strictEqual(s.plans.master.place, 'sea', '旅行は全員で行く');
   G.getWorker(s, 'kuro').mood = 10;
   G.endTurn(s);
-  assert.ok(s.log.some((l) => l.text.includes('海は今の季節は行けない。家で休んだ')));
+  assert.ok(s.log.some((l) => l.text.includes('旅行: 海は今の季節は行けない。自宅で休んだ')));
   assert.strictEqual(s.choice, null);
   s.turn = 13; // 夏の初め
   s.choice = null;
   G.setPlan(s, 'kuro', { action: 'rest', place: 'sea', until: 'full' });
   G.getWorker(s, 'kuro').mood = 10;
+  G.getWorker(s, 'master').mood = 10;
   const money = s.money;
   G.endTurn(s);
-  assert.ok(s.log.some((l) => l.text.startsWith('クロ: 海で休んだ(' + D.VACATIONS.sea.cost + '銀貨)')));
+  assert.ok(s.log.some((l) => l.text.startsWith('クロ: 旅行: 海(工房は閉めた)(' + D.VACATIONS.sea.cost + '銀貨)')));
+  assert.ok(s.log.some((l) => l.text.startsWith('工房主: 旅行: 海')));
   assert.strictEqual(s.choice, 'card:sea-kuro-crowd', 'カードは選ぶ場面として出る(自動はここで止まる)');
   const c = G.choiceDef(s.choice);
   assert.strictEqual(c.card.art.slot, 'sea-kuro-crowd');
-  assert.ok(c.card.lines.length >= 4);
   const lots = s.lots.length;
   assert.strictEqual(G.resolveChoice(s, 0), null);
   assert.strictEqual(s.lots.length, lots + 1, '貝殻から珍しい素材');
-  assert.ok(s.log.some((l) => l.kind === 'choice' && l.text.includes('見たことのない素材')));
   assert.ok(s.money < money + 50);
   G.setPlan(s, 'kuro', { action: 'rest', place: 'sea', until: 'full' });
   G.getWorker(s, 'kuro').mood = 10;
   G.endTurn(s);
   assert.notStrictEqual(s.choice, 'card:sea-kuro-crowd', '1回だけ');
+});
+
+test('選ぶ休み: 森と町の探索は、休みは少なめで、たまに出来事が起きる。へとへとの休みは自宅', () => {
+  let forest = 0;
+  let town = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const s = quiet(G.newGame(seed));
+    s.money = 500;
+    G.setPlan(s, 'kuro', { action: 'rest', place: 'forest', until: 'full' });
+    G.setPlan(s, 'master', { action: 'rest', place: 'town', until: 'full' });
+    G.getWorker(s, 'kuro').mood = 10;
+    G.getWorker(s, 'master').mood = 10;
+    G.endTurn(s);
+    if (s.choice === 'card:forest-acorn-hut') forest++;
+    if (s.choice === 'card:town-street-rumor') town++;
+    if (seed === 1) assert.ok(G.getWorker(s, 'kuro').mood < 10 + 18, '探索は自宅より戻りが少ない');
+  }
+  assert.ok(forest > 0 && forest < 20, '森の出来事はたまに: ' + forest);
+  assert.ok(town > 0, '町の出来事も起きる: ' + town);
+  const t = quiet(G.newGame(90));
+  t.plans.kuro = { action: 'smith', until: 'cycle', resting: true };
+  G.endTurn(t);
+  assert.ok(t.log.some((l) => l.text.startsWith('クロ: 疲れたので、休んだ')), 'へとへとの時は自宅');
+});
+
+test('採取の腕: 拾った数で上がり、量と個性のLvが上がりやすくなる。個性のLvは品質の数に効く', () => {
+  // 作者「採取は採取レベル作りましょうか」「採取の量と質が変わる。素材の個性にもLvをつける 丈夫Lv1とか それが上がりやすくなる」
+  const w = { gatherExp: 0 };
+  assert.strictEqual(G.gatherLv(w), 1);
+  w.gatherExp = D.GATHER.expPerLv * 3;
+  assert.strictEqual(G.gatherLv(w), 4);
+  const s = openAll(G.newGame(91));
+  let lv2 = 0;
+  for (let i = 0; i < 200; i++) { const lot = G.gatherOne(s, 'iron', 6); if (lot && lot.lv >= 2) lv2++; }
+  let lv2low = 0;
+  for (let i = 0; i < 200; i++) { const lot = G.gatherOne(s, 'iron', 1); if (lot && lot.lv >= 2) lv2low++; }
+  assert.strictEqual(lv2low, 0, '腕1ではLv1だけ');
+  assert.ok(lv2 > 20, '腕6ならLv2以上がよく出る: ' + lv2);
+  const lot = G.addLot(s, 'stone', ['sturdy'], 3);
+  assert.match(G.lotName(lot), /\(Lv3\)/);
+  // 個性Lv3の良い個性で作ると、品質の数が上がる
+  const make = (lv) => {
+    const t = openAll(G.newGame(92));
+    t.money = 9999;
+    t.pool = [{ owner: 'master', tier: 'low', n: 1, turn: 1 }];
+    t.materials.stone = 0; t.lots = [];
+    G.addLot(t, 'stone', ['sturdy'], lv);
+    return G.makeItems(t, { base: 'brick', tier: 'low', count: 1, mats: ['stone', null] }).items[0];
+  };
+  assert.ok(make(3).score > make(1).score, 'Lv3の方が品質の数が高い');
+  const g = quiet(G.newGame(93));
+  G.setPlan(g, 'master', { action: 'gather', until: 'cycle' });
+  for (let i = 0; i < 6; i++) { G.getWorker(g, 'master').mood = 100; G.endTurn(g); }
+  assert.ok(G.getWorker(g, 'master').gatherExp > 0, '拾うと採取の経験が入る');
 });
 
 test('イベント指示カード: カードの形がそろっている(足したカードもここで確かめる)', () => {

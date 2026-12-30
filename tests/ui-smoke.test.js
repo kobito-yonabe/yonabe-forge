@@ -343,7 +343,8 @@ test('休みの行き先を選べて、カードは絵の枠と文の枠で出�
   const u = boot();
   u.change({ act: 'action', w: 'kuro' }, 'rest');
   assert.match(u.app.innerHTML, /data-act="place" data-w="kuro"/);
-  assert.match(u.app.innerHTML, /<option value="sea" disabled>海\(20銀貨\/週\)\(夏だけ\)/, '春は選べない');
+  assert.match(u.app.innerHTML, /<option value="sea" disabled>旅行: 海\(20銀貨\/週\)\(夏だけ\)/, '春は選べない');
+  assert.match(u.app.innerHTML, /<option value="forest">森を探索/);
   const G = u.ctx.KoboGame;
   const s = savedOf(u);
   s.turn = 13;

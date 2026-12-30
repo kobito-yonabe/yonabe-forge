@@ -265,7 +265,7 @@
     return h + '</div></details>';
   }
 
-  const ACTIONS = { smith: '鍛冶(ポイントを貯める)', chores: '家事', rest: '休む', gather: '町はずれで採取', craft: '作る', mass: '量産(1ターン' + D.ECONOMY.massCount + 'つ)', random: 'でたらめ製作', copy: '素材の複製', research: '調べもの(お題)', recipe: 'レシピで作る(お題)' };
+  const ACTIONS = { smith: '鍛冶(ポイントを貯める)', chores: '家事', rest: '休む(行き先を選ぶ)', gather: '町はずれで採取', craft: '作る', mass: '量産(1ターン' + D.ECONOMY.massCount + 'つ)', random: 'でたらめ製作', copy: '素材の複製', research: '調べもの(お題)', recipe: 'レシピで作る(お題)' };
   function aimName(aim) { return aim === 'cheap' ? '安く作る' : aim && aim !== 'auto' ? '「' + D.TRAITS[aim].name + '」を狙う' : 'おまかせ'; }
 
   function renderWorkshop() {
@@ -273,7 +273,7 @@
     state.workers.forEach((w) => {
       const p = planOf(w.id);
       const role = state.plans[w.id] || {};
-      h += '<div class="worker"><div class="row"><b>' + esc(w.name) + '</b><span class="muted">腕 ' + G.skillOf(w) + '</span>' +
+      h += '<div class="worker"><div class="row"><b>' + esc(w.name) + '</b><span class="muted">腕 ' + G.skillOf(w) + '・採取 ' + G.gatherLv(w) + '</span>' +
         '<span class="hp"><span style="width:' + (shown ? shown.mood[w.id] : w.mood) + '%" data-bar-to="' + w.mood + '"></span></span><span class="muted">体力 ' + w.mood + (role.resting ? '(休憩中)' : '') + '</span>' +
         (state.nextPlans[w.id] ? '<span class="next">次: ' + esc(G.planLabel(state.nextPlans[w.id])) + '</span>' : '') +
         (state.held[w.id] ? '<span class="next">後回し: ' + esc(G.planLabel(state.held[w.id])) + '</span>' : '') + '</div>';
@@ -320,7 +320,8 @@
         });
         h += '</select></div>';
         const pv = D.VACATIONS[p.place || 'home'];
-        if (pv && pv.moodPlus) h += '<p class="muted">' + pv.name + 'で休むと、体力が週に+' + pv.moodPlus + '多く戻る。何か起きるかもしれない</p>';
+        const pn = pv.trip ? '工房を閉めて、全員で行く。体力が週に+' + pv.moodPlus + '多く戻る' : pv.moodPlus < 0 ? '休みながら歩き回る。体力の戻りは週に' + (-pv.moodPlus) + '少ない' : 'ゆっくり休む。へとへとの時はいつもここ';
+        h += '<p class="muted">' + pn + (p.place && p.place !== 'home' ? '。何か起きるかもしれない' : '') + '</p>';
       } else {
         h += '</div>';
       }

@@ -29,11 +29,24 @@
     straw: ['warm', 'light', 'drafty', 'brittle'],
   };
   const COPY_COST = 15; // クロの素材の複製に使うお菓子代(銀貨、仮。1つにつき)。2週で1つ。やる気も使う
-  // 休みの行き先(作者「休みにどこ行くか指定できて、バカンスとかイベントあっても良いね」「夏は海か山に行けるとか」)。
-  // 仕様書19章の案。試作にはまず夏の海だけ。費用と体力は仮
+  // 選ぶ休み(作者「休むは自宅で休む(へとへとの場合はこれ)、工房占めて旅行(全員)、森を探索、町を探索みたいにして、休みながらなにかイベント起こせるとよい」)。
+  // 体力が尽きた時の休みは、いつも自宅。trip は工房を閉めて全員で行く。費用と体力は仮
   const VACATIONS = {
-    home: { name: '家で', seasons: null, cost: 0, moodPlus: 0 },
-    sea: { name: '海', seasons: ['夏'], cost: 20, moodPlus: 10 },
+    home: { name: '自宅で休む', seasons: null, cost: 0, moodPlus: 0 },
+    sea: { name: '旅行: 海', trip: true, seasons: ['夏'], cost: 20, moodPlus: 10 },
+    spa: { name: '旅行: 温泉', trip: true, seasons: null, cost: 30, moodPlus: 15 },
+    forest: { name: '森を探索', seasons: null, cost: 0, moodPlus: -8 },
+    town: { name: '町を探索', seasons: null, cost: 5, moodPlus: -5 },
+  };
+  // 採取の腕(作者「採取は採取レベル作りましょうか」「採取の量と質が変わる。素材の個性にもLvをつける 丈夫Lv1とか それが上がりやすくなる」)。仮
+  const GATHER = {
+    expPerLv: 6, // 採取の腕が1上がる経験(拾った数で増える)
+    lotChanceUp: 0.05, // 腕1ごとに個性が付く割合が上がる(上限0.9)
+    lv2Chance: 0.15, // 腕1ごとに、個性がLv2になる割合(上限0.6)
+    lv3Chance: 0.05, // 腕1ごとに、個性がLv3になる割合(上限0.25)
+    maxTraitLv: 3,
+    traitLvScore: 3, // 個性Lv1つにつき、品質の数が上がる(困った個性は下がる)
+    traitLvBonus: 0.05, // 個性Lv1つにつき、評価額が上がる割合
   };
   // イベント指示カード(src/events.js)。カードを足せば出来事が増える
   const EVENT_CARDS = ((typeof module !== 'undefined' && module.exports) ? require('./events.js') : (root.KoboEvents || { cards: [] })).cards;
@@ -335,7 +348,7 @@
 
   const data = {
     SEASONS, TOTAL_TURNS, MATERIALS, TRAITS, BAD_TRAITS, BASES, QUALITIES, FURNACE_TOOL_TRAIT,
-    MAT_RANDOM, LOT_CHANCE, COPY_COST, COPY_SKILL, COPY_SCENES, VACATIONS, EVENT_CARDS,
+    MAT_RANDOM, LOT_CHANCE, COPY_COST, COPY_SKILL, COPY_SCENES, VACATIONS, GATHER, EVENT_CARDS,
     UNLOCKS, START_BASES, CHOICES, QUEST, RESEARCH, RECIPES, QUEST_MATS, RUMOR_COST, QUEST_ACCEPT_CHANCE, RUMOR_MISS, SEASON_BASES, SHOP_FURNACE, NAME_TRAIT_LIMIT,
     TOWN_REQUESTS, REQUEST_DEADLINE, REQUEST_BOARD, RANKS, TIERS, SMITH, HOME, FIDGET, SPECIAL_NOTES, LORD_ORDER, FOREST_FLOORS, BOARD_JOBS, BOARD_DEADLINE,
     BOARD_ACCEPT_CHANCE, TIDBITS, FOUND_JUNK, GIVEN_UP, WORKERS, ECONOMY,

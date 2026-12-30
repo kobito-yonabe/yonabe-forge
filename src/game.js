@@ -440,6 +440,7 @@
       if (k.who && k.who !== w.id) return false;
       if (k.season && k.season !== seasonOf(state.turn).name) return false;
       if (k.once && (state.cardsSeen || []).includes(c.id)) return false;
+      if (k.chance !== undefined && rand(state) >= k.chance) return false;
       return true;
     });
   }
@@ -533,26 +534,32 @@
   }
 
   // ---- 個性のある素材 ----
-  function addLot(state, m, extra) {
+  function addLot(state, m, extra, lv) {
     const lot = { id: state.nextLotId++, mat: m, extra: extra.slice() };
+    if (lv && lv > 1 && lot.extra.length) lot.lv = lv; // 個性のLv(作者「素材の個性にもLvをつける 丈夫Lv1とか」)
     state.lots.push(lot);
     state.materials[m] = (state.materials[m] || 0) + 1;
     return lot;
   }
-  // 採取した1つ。一定の確率でランダムな個性が付く
-  function gatherOne(state, m) {
-    if (rand(state) < D.LOT_CHANCE) {
+  // 採取の腕(作者「採取は採取レベル作りましょうか」)。拾った数で上がる
+  function gatherLv(w) { return 1 + Math.floor((w.gatherExp || 0) / D.GATHER.expPerLv); }
+  // 採取した1つ。一定の確率でランダムな個性が付く。採取の腕が高いと付きやすく、個性のLvも上がりやすい
+  function gatherOne(state, m, glv) {
+    const up = Math.max(0, (glv || 1) - 1);
+    if (rand(state) < Math.min(0.9, D.LOT_CHANCE + up * D.GATHER.lotChanceUp)) {
       const t = pick(state, D.MAT_RANDOM[m].filter((x) => !D.MATERIALS[m].traits.includes(x)));
-      return addLot(state, m, [t]);
+      const r = rand(state);
+      const lv = r < Math.min(0.25, up * D.GATHER.lv3Chance) ? 3 : r < Math.min(0.6, up * D.GATHER.lv2Chance) ? 2 : 1;
+      return addLot(state, m, [t], lv);
     }
     state.materials[m] = (state.materials[m] || 0) + 1;
     return null;
   }
   function lotName(lot) {
-    return lot.extra.map((t) => D.TRAITS[t].adj).join('') + D.MATERIALS[lot.mat].name;
+    return lot.extra.map((t) => D.TRAITS[t].adj).join('') + D.MATERIALS[lot.mat].name + (lot.lv > 1 ? '(Lv' + lot.lv + ')' : '');
   }
-  function lotScore(baseId, lot) { return lot.extra.reduce((a, t) => a + traitScore(baseId, t), 0); }
-  function lotKey(lot) { return lot.mat + ':' + lot.extra.join(','); }
+  function lotScore(baseId, lot) { return lot.extra.reduce((a, t) => a + traitScore(baseId, t), 0) * (lot.lv || 1); }
+  function lotKey(lot) { return lot.mat + ':' + lot.extra.join(',') + (lot.lv > 1 ? ':' + lot.lv : ''); }
   function isFavorite(state, lot) { return (state.favorites || []).includes(lotKey(lot)); }
 
   // お気に入り(作者「お気に入り素材選べるようにしてそれが出るようにする」)
@@ -607,7 +614,8 @@
   }
 
   // 素材を1つ使う。その物に良い個性の素材を先に、なければ個性なし、最後に残った個性つき
-  function takeMaterial(state, m, baseId, lotId) {
+  // info を渡すと、使った素材の個性のLvを info.lv に入れる
+  function takeMaterial(state, m, baseId, lotId, info) {
     if ((state.materials[m] || 0) <= 0) return null;
     const mine = state.lots.filter((l) => l.mat === m);
     let lot = lotId ? mine.find((l) => l.id === lotId) : null;
@@ -619,6 +627,7 @@
     state.materials[m]--;
     if (!lot) return [];
     state.lots = state.lots.filter((l) => l !== lot);
+    if (info) info.lv = lot.lv || 1;
     return lot.extra.slice();
   }
 
@@ -859,6 +868,15 @@
     p.progress = p.forRequest && old && old.forRequest === p.forRequest ? old.progress || 0 : 0;
     p.resting = false;
     state.plans[workerId] = p;
+    // 旅行は工房を閉めて全員で行く(作者「工房占めて旅行(全員)」)
+    const v = p.action === 'rest' && p.place && D.VACATIONS[p.place];
+    if (v && v.trip) {
+      state.workers.forEach((o) => {
+        if (o.id === workerId) return;
+        // 依頼の仕事をしていても旅行に行く。受けた依頼は町の一覧に残る
+        state.plans[o.id] = { action: 'rest', place: p.place, until: p.until, progress: 0, resting: false };
+      });
+    }
     return null;
   }
 
@@ -1159,8 +1177,14 @@
       pts.forEach((p) => { used[p.tier] = (used[p.tier] || 0) + 1; });
       const owner = pts[0].owner === 'both' ? getWorker(state, 'kuro') : getWorker(state, pts[0].owner);
       const extraTraits = [];
-      chk.mats.filter(Boolean).forEach((m) => { (takeMaterial(state, m, line.base) || []).forEach((t) => extraTraits.push(t)); });
-      const item = makeSmithItem(state, owner, line, chk.mats, extraTraits);
+      // 個性のLv: 良い個性はLvの分だけ品質の数と評価額が上がり、困った個性は下がる
+      let matLv = 0;
+      chk.mats.filter(Boolean).forEach((m) => {
+        const info = { lv: 1 };
+        const got = takeMaterial(state, m, line.base, null, info) || [];
+        got.forEach((t) => { extraTraits.push(t); matLv += (info.lv - 1) * (D.TRAITS[t].kind === 'bad' ? -1 : 1); });
+      });
+      const item = makeSmithItem(state, owner, Object.assign({}, line, { matLv }), chk.mats, extraTraits);
       applyAim(state, item, line);
       if (owner.id === 'kuro' && state.unlocked.mass && i > 0) {
         // まとめて作ると、クロがたまにしれっと改善(最初の1回は必ず)
@@ -1205,7 +1229,7 @@
     const qi = qualityIndex(q.id);
     const next = D.QUALITIES[qi + 1] && q.id !== 'special' ? D.QUALITIES[qi + 1].min - 1 : 999;
     const floor = q.id === 'special' ? 100 : q.min;
-    const score = Math.min(next, floor + skillOf(w) * 2 + (line.extra || 0) * 4 + furnaceBonus(state) + randInt(state, 0, 8));
+    const score = Math.max(floor, Math.min(next, floor + skillOf(w) * 2 + (line.extra || 0) * 4 + furnaceBonus(state) + (line.matLv || 0) * D.GATHER.traitLvScore + randInt(state, 0, 8)));
     const item = {
       id: state.nextItemId++,
       base: line.base,
@@ -1214,7 +1238,7 @@
       quality: q.id,
       score,
       made: state.turn,
-      bonus: Math.round(((line.extra || 0) * D.SMITH.extraBonus + skillOf(w) * D.SMITH.skillBonus + furnaceBonus(state) * 0.01) * 100) / 100,
+      bonus: Math.round(Math.max(0, (line.extra || 0) * D.SMITH.extraBonus + skillOf(w) * D.SMITH.skillBonus + furnaceBonus(state) * 0.01 + (line.matLv || 0) * D.GATHER.traitLvBonus) * 100) / 100,
     };
     item.name = itemName(item);
     item.notes = notes;
@@ -1782,30 +1806,36 @@
     // 1週あたり(前の半月の半分)
     const mood = { chores: -3, smith: w.id === 'kuro' ? -8 : -5, craft: w.id === 'kuro' ? -8 : -5, mass: -10, random: -5, gather: -5, research: -5, recipe: -8, copy: -10, rest: 18 };
     if (plan.action === 'rest') {
+      // へとへとの時の休みは、いつも自宅(作者「体力なくなったら強制的に休む」)
       let place = !plan.reason && plan.place && plan.place !== 'home' ? plan.place : 'home';
       const v = D.VACATIONS[place];
-      if (place !== 'home' && !placeOpen(state, place)) { addLog(state, 'work', w.name + ': ' + v.name + 'は今の季節は行けない。家で休んだ'); place = 'home'; }
-      else if (place !== 'home' && state.money < v.cost) { addLog(state, 'work', w.name + ': ' + v.name + 'へ行くお金が足りない。家で休んだ'); place = 'home'; }
+      if (place !== 'home' && !placeOpen(state, place)) { addLog(state, 'work', w.name + ': ' + v.name + 'は今の季節は行けない。自宅で休んだ'); place = 'home'; }
+      else if (place !== 'home' && state.money < v.cost) { addLog(state, 'work', w.name + ': ' + v.name + 'のお金が足りない。自宅で休んだ'); place = 'home'; }
       if (place === 'home') addLog(state, 'work', w.name + ': ' + (plan.reason ? plan.reason + '、' : '') + '休んだ' + (w.id === 'kuro' ? '。……お菓子、うまい' : ''));
       else {
         state.money -= v.cost;
-        w.mood = Math.min(100, w.mood + v.moodPlus);
-        addLog(state, 'work', w.name + ': ' + v.name + 'で休んだ(' + v.cost + '銀貨)' + (w.id === 'kuro' ? '。……しょっぱい' : ''));
+        w.mood = Math.max(0, Math.min(100, w.mood + v.moodPlus));
+        const flavor = { sea: '。……しょっぱい', spa: '。……ぽかぽか', forest: '。……どんぐり拾った', town: '。……屋台のにおい' }[place] || '';
+        addLog(state, 'work', w.name + ': ' + v.name + (v.trip ? '(工房は閉めた)' : '') + (v.cost ? '(' + v.cost + '銀貨)' : '') + (w.id === 'kuro' ? flavor : ''));
         const card = findCard(state, w, place);
         if (card && !state.pendingCard) state.pendingCard = card.id;
       }
     } else if (plan.action === 'gather') {
       // 腕が上がると多く拾える(12/29: 採取を「利益のために行く」選び方にする。勝手に買うより安い)
       // 1週あたり。前の半月の量の半分(端数は確率で1つ。一月で見ると前と同じ)
-      const half = (randInt(state, 1, 2) + skillOf(w) + (seasonOf(state.turn).name === '夏' ? 1 : 0)) / 2;
+      // 採取の腕で量が変わる(作者「採取の量と質が変わる」)
+      const glv = gatherLv(w);
+      const half = (randInt(state, 1, 2) + glv + (seasonOf(state.turn).name === '夏' ? 1 : 0)) / 2;
       const n = Math.floor(half) + (rand(state) < half - Math.floor(half) ? 1 : 0);
       const names = [];
       for (let i = 0; i < n; i++) {
         const m = pick(state, ['wood', 'straw', 'stone']);
-        const lot = gatherOne(state, m);
+        const lot = gatherOne(state, m, glv);
         names.push(lot ? lotName(lot) : D.MATERIALS[m].name);
       }
-      addLog(state, 'work', w.name + ': 町はずれで採取。' + names.join('、'));
+      w.gatherExp = (w.gatherExp || 0) + n;
+      const up = gatherLv(w) > glv;
+      addLog(state, 'work', w.name + ': 町はずれで採取。' + names.join('、') + (up ? '。採取の腕が' + gatherLv(w) + 'に上がった' : ''));
     } else if (plan.action === 'random') {
       res.count = Math.max(0, randomCraft(state, w));
     } else if (plan.action === 'research') {
@@ -1941,7 +1971,7 @@
     if (!lot) { addLog(state, 'work', 'クロ: ……元の素材が無い'); return false; }
     if (state.money < D.COPY_COST) { addLog(state, 'work', 'クロ: ……お菓子が買えない。複製できない'); return false; }
     state.money -= D.COPY_COST;
-    addLot(state, lot.mat, lot.extra);
+    addLot(state, lot.mat, lot.extra, lot.lv);
     const scene = Math.floor(rand(state) * D.COPY_SCENES.length);
     addLog(state, 'copy', D.COPY_SCENES[scene].replace('{x}', lotName(lot)) + '(お菓子代' + D.COPY_COST + '銀貨)');
     state.log[state.log.length - 1].scene = scene; // 画面の仮の動きを場面に合わせる
@@ -2024,7 +2054,7 @@
     lotName, lotScore, lotKey, lotTags, toggleFavorite, isFavorite, recommendLots, previewMaterials, preferWorkshop, studyInfo, studyProgress, pieceName, pieceLevel, setNotForSale, sellSurplus, autoUsable, reservedFor,
     takeMaterial, addLot, autoTown, setSetting, ROLE_UNTIL, setNext, planLabel,
     nameTraits, hiddenTraits, salaryOf, buyShopFurnace,
-    checkUnlocks, isUnlocked, choiceDef, cardDef, placeOpen, canChoose, resolveChoice,
+    checkUnlocks, isUnlocked, choiceDef, cardDef, placeOpen, gatherLv, gatherOne, canChoose, resolveChoice,
     tierDef, tierIndex, minTierFor, planCap, smithPoints, smithCap, autoBuyCost, tierOpen, planEditable, nextPlanTurn, planUsed, planSeq, smithProgress, planDraft, applyNextNow, setSmithOrder, setSmithPlan, setJoint, bothSmithing, poolValue, poolCount, pointsAvail, usableTiers, takePoints, makeOrderCheck, makeItems, makeForRequest, makeRecipe, requestOrder, lordWorkOpen, lordBase, rankOf, rankIndexOf, offerLocked, rewardOf, refreshOffers, acceptRequest, kuroPick, addTownRequest,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -81,10 +81,11 @@
     copy: () => '素材を複製している',
     gather: () => '町はずれで採取している',
     research: () => '古い本を読んでいる',
-    rest: () => '休んでいる',
+    rest: (p, D) => (p.place && p.place !== 'home' && D.VACATIONS && D.VACATIONS[p.place] ? D.VACATIONS[p.place].name.replace('旅行: ', '旅行中(') + (p.place === 'sea' || p.place === 'spa' ? ')' : '') : '休んでいる'),
   };
   // 動きの種類: hammer=とんかん、split=ポンと分裂、sparkle=きらっと増える、walk=出かける、read=本、sleep=休む、wobble=でたらめ
   function motionOf(plan, copyScene, kind) {
+    if (plan && !plan.resting && plan.action === 'rest' && (plan.place === 'forest' || plan.place === 'town')) return 'walk'; // 探索は出かける
     if (!plan || plan.resting || plan.action === 'rest') return kind === 'kuro' ? 'snacking' : 'sleep'; // 作者「お菓子食べてるクロ可愛い」
     if (plan.action === 'copy') return copyScene === 0 ? 'split' : copyScene === 1 ? 'hammer' : 'sparkle';
     return { smith: 'hammer', chores: 'walk', craft: 'hammer', mass: 'hammer fast', recipe: 'hammer', random: 'wobble', gather: 'walk', research: 'read' }[plan.action] || 'sleep';
