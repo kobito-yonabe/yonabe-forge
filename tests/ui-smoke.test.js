@@ -415,7 +415,7 @@ test('🐞 気づいたこと: 押すと書く欄が出て、残すと画面の�
   assert.match(u.app.innerHTML, /data-act="note-open"/);
   u.click({ act: 'note-open' });
   assert.match(u.app.innerHTML, /id="note-text"/);
-  assert.match(u.app.innerHTML, /絵の写しは撮れない/);
+  assert.match(u.app.innerHTML, /写真の道具が読めなかった/, '写真の道具が無い時は、文字と状態だけ');
   // 空では残さない
   u.click({ act: 'note-save' });
   assert.match(u.app.innerHTML, /何か書いてから/);
@@ -446,4 +446,22 @@ test('町: クロに任せても倉に残す分を、段階ごとに決められ
   u.click({ act: 'kuro-keep', t: 'normal', d: '1' });
   u.click({ act: 'kuro-keep', t: 'normal', d: '1' });
   assert.match(u.app.innerHTML, /普 <button class="mini" data-act="kuro-keep" data-t="normal" data-d="-1">−<\/button> <b>2<\/b>/);
+});
+
+test('🐞 気づいたこと: 写真の道具があれば、押した時の画面を写真にして、記録と一緒に残す(どこにも送らない)', async () => {
+  const u = boot();
+  let opts = null;
+  u.ctx.document.body = {};
+  u.ctx.html2canvas = (el, o) => { opts = o; return Promise.resolve({ toDataURL: (type) => 'data:' + type + ';base64,AAAA' }); };
+  u.click({ act: 'note-open' });
+  assert.match(u.app.innerHTML, /写真を撮っている/);
+  await new Promise((r) => setImmediate(r));
+  assert.match(u.app.innerHTML, /<img class="note-shot" src="data:image\/jpeg;base64,AAAA"/);
+  assert.match(u.app.innerHTML, /写真をファイルに保存/);
+  assert.ok(opts.ignoreElements({ classList: { contains: (c) => c === 'note' } }), '書く欄は写真に入れない');
+  u.app.querySelector = (sel) => (sel === '#note-text' ? { value: '写真つき' } : null);
+  u.click({ act: 'note-save' });
+  const notes = JSON.parse(u.store['kobo-game-notes-v1']);
+  assert.strictEqual(notes[0].image, 'data:image/jpeg;base64,AAAA');
+  assert.strictEqual(notes[0].imaging, undefined);
 });

@@ -7,6 +7,7 @@ h2 { font-size: 15px; margin: 0 0 6px; border-bottom: 1px solid #cbbfa8; padding
 .top { position: sticky; top: 0; z-index: 5; background: #2b2620; color: #f3efe6; padding: 6px 10px; border-radius: 6px; display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
 .top b { color: #ffd88a; }
 .top .note-btn { margin-left: auto; color: #2b2620; }
+.note-shot { max-width: 240px; max-height: 160px; border: 1px solid #cbbfa8; }
 .note textarea { width: 100%; box-sizing: border-box; font: inherit; }
 .keep { white-space: nowrap; }
 .grid { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: 8px; }
