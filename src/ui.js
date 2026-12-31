@@ -16,6 +16,7 @@
   // この端末の中だけに残す。外へは「書き出す」を押した時だけ(公開の置き場には入れない)
   const NOTE_KEY = 'kobo-game-notes-v1';
   const NOTE_MAX = 30;
+  const NOTE_IMAGE_W = 1000; // 写真の横幅(これより広い画面は縮める)
   let note = null; // 開いている時: { at, turn, tab, screen }
   let noteClearArmed = false;
   let showResult = false;
@@ -950,13 +951,53 @@
   function loadNotes() {
     try { const a = JSON.parse(localStorage.getItem(NOTE_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
   }
+  // 写真は大きいので、置き場がいっぱいなら古い記録の写真から外して入れ直す(文字と状態は残す)
   function saveNotes(list) {
-    try { localStorage.setItem(NOTE_KEY, JSON.stringify(list.slice(-NOTE_MAX))); return true; } catch (e) { return false; }
+    const keep = list.slice(-NOTE_MAX);
+    for (;;) {
+      try { localStorage.setItem(NOTE_KEY, JSON.stringify(keep)); return true; } catch (e) {
+        const old = keep.find((x) => x.image);
+        if (!old) return false;
+        old.image = null;
+        old.imageNote = '置き場がいっぱいで写真を外した';
+      }
+    }
+  }
+  // 画面の写真(作者「写真も撮れるように」12/31)。html2canvas(MIT、src/vendor)で、この端末の中で絵にする。どこにも送らない
+  function snapNote(n) {
+    const h2c = typeof window !== 'undefined' && window.html2canvas;
+    if (!h2c || !document.body) { n.imageError = '写真の道具が読めなかった。文字と状態だけ残す'; return; }
+    n.imaging = true;
+    Promise.resolve().then(() => h2c(app, {
+      scale: Math.min(1, NOTE_IMAGE_W / Math.max(1, app.scrollWidth || NOTE_IMAGE_W)),
+      backgroundColor: '#f3efe6', logging: false,
+      ignoreElements: (el) => !!(el.classList && el.classList.contains('note')),
+    })).then((canvas) => {
+      n.image = canvas.toDataURL('image/jpeg', 0.72);
+    }).catch(() => { n.imageError = '写真を撮れなかった。文字と状態だけ残す'; })
+      .then(() => { n.imaging = false; if (note === n) render(); });
+  }
+  function noteStamp(at) {
+    const d = new Date(at);
+    const pad = (x) => String(x).padStart(2, '0');
+    return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes());
+  }
+  function downloadDataUrl(name, url) {
+    if (typeof document === 'undefined' || !document.createElement) { flash = 'この画面では保存できない'; return; }
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => a.remove(), 0);
   }
   function renderNote() {
     const n = loadNotes().length;
     let h = '<section class="box note"><h3>🐞 気づいたこと(' + note.turn + 'ターン目・' + esc((TABS.find((t) => t[0] === note.tab) || [0, note.tab])[1]) + 'のタブ)</h3>';
-    h += '<p class="muted">押した時の画面の文字と、ゲームの状態をいっしょに残す。絵の写しは撮れない(ページだけでは画面を写真にできない)。残すのはこの端末の中だけ</p>';
+    h += '<p class="muted">押した時の画面の写真と文字、ゲームの状態をいっしょに残す。残すのはこの端末の中だけ(どこにも送らない)</p>';
+    if (note.imaging) h += '<p class="muted">写真を撮っている……</p>';
+    else if (note.image) h += '<div class="row"><img class="note-shot" src="' + note.image + '" alt="押した時の画面"><button data-act="note-photo">写真をファイルに保存</button></div>';
+    else if (note.imageError) h += '<p class="muted">' + esc(note.imageError) + '</p>';
     h += '<textarea id="note-text" rows="4" placeholder="おかしかった所、こうしたい所"></textarea>';
     h += '<div class="row"><button data-act="note-save">残す</button><button data-act="note-cancel">やめる</button></div>';
     h += '<p class="muted">残した記録 ' + n + '件(' + NOTE_MAX + '件まで、古いものから消える)</p>';
@@ -998,6 +1039,12 @@
     if (act === 'note-open') {
       stopAuto();
       note = { at: new Date().toISOString(), turn: state.turn, tab, screen: String(app.innerText || app.textContent || '').slice(0, 20000) };
+      snapNote(note);
+      render();
+      return;
+    }
+    if (act === 'note-photo') {
+      if (note && note.image) downloadDataUrl('kobo-note-' + noteStamp(note.at) + '.jpg', note.image);
       render();
       return;
     }
@@ -1007,7 +1054,9 @@
       const text = ta ? ta.value.trim() : '';
       if (!text) { flash = '何か書いてから「残す」'; render(); if (app.querySelector && app.querySelector('#note-text')) app.querySelector('#note-text').value = ''; return; }
       const list = loadNotes();
-      list.push(Object.assign({}, note, { note: text, version: state.version, state: JSON.parse(JSON.stringify(state)) }));
+      const rec = Object.assign({}, note, { note: text, version: state.version, state: JSON.parse(JSON.stringify(state)) });
+      delete rec.imaging;
+      list.push(rec);
       flash = saveNotes(list) ? '残した(' + Math.min(list.length, NOTE_MAX) + '件目)。続きはそのまま遊べる' : '残せなかった(この端末の置き場がいっぱい)';
       note = null;
       render();
@@ -1016,8 +1065,7 @@
     if (act === 'note-export') {
       const list = loadNotes();
       const d = new Date();
-      const pad = (x) => String(x).padStart(2, '0');
-      downloadText('kobo-notes-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.json', JSON.stringify({ kind: 'kobo-game-notes', exportedAt: d.toISOString(), notes: list }, null, 1), 'application/json;charset=utf-8');
+      downloadText('kobo-notes-' + noteStamp(d) + '.json', JSON.stringify({ kind: 'kobo-game-notes', exportedAt: d.toISOString(), notes: list }, null, 1), 'application/json;charset=utf-8');
       render();
       return;
     }
