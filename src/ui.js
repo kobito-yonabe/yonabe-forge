@@ -12,12 +12,18 @@
   // 下書きを全員分捨てる(ねいろなど、後から来た人の分も。前は工房主とクロだけで、ねいろの下書きが残って画面と中身がずれた)
   function clearDrafts() { Object.keys(draft).forEach((k) => { draft[k] = null; }); }
   let resetArmed = false;
+  // 気づいたことの記録(作者「デバックボタン見たいのが欲しく、置いたら画面のハードコピーと確認内容を書く欄が出てきて書き込める。終わった後にクロに見てもらえる」12/31)。
+  // この端末の中だけに残す。外へは「書き出す」を押した時だけ(公開の置き場には入れない)
+  const NOTE_KEY = 'kobo-game-notes-v1';
+  const NOTE_MAX = 30;
+  let note = null; // 開いている時: { at, turn, tab, screen }
+  let noteClearArmed = false;
   let showResult = false;
   let tab = 'workshop';
   // 依頼と工房の仕事を替える時の確かめ(作者「工房優先でよい？って聞く」「2回目以降確認不要のチェック」)
   let ask = null;
   // 自動の間に押せるのは、止める・速さ・見る所の切り替えだけ(作者「自動で動いてるときはボタン押せない」)
-  const AUTO_OK = ['pause', 'tab', 'lib', 'lot-filter', 'history-csv'];
+  const AUTO_OK = ['pause', 'tab', 'lib', 'lot-filter', 'history-csv', 'note-open'];
   const newTabs = new Set(); // 新しく出来るようになった物があるタブ
   const openPanels = new Set(); // 描き直しても、開いた畳みは開いたままにする
   function openAttr(key) { return ' data-key="' + key + '"' + (openPanels.has(key) ? ' open' : ''); }
@@ -45,6 +51,7 @@
   function stopReason() {
     if (state.over) return '夏が終わった';
     if (state.choice) return '選ぶことがある';
+    if (state.poolWarnAt === state.turn) return '倉が来週あふれそう(鍛冶のタブ)';
     if (state.roleEnded && state.roleEnded.length) return state.roleEnded.map((r) => G.getWorker(state, r.worker).name + 'の役割が終わった(' + r.text + ')').join('、');
     return '';
   }
@@ -147,7 +154,9 @@
     h += '<span>銀貨 ' + countUp('money') + delta('money') + '</span>';
     h += '<span>倉庫 品物<b>' + state.items.length + '</b>' + delta('items') + ' 素材<b>' + numbersNow().mats + '</b>' + delta('mats') + '</span>';
     h += '<span>評判 領主<b>' + state.rep.lord + '</b> 町<b>' + state.rep.town + '</b> 外<b>' + state.rep.outer + '</b></span>';
+    h += '<button class="mini note-btn" data-act="note-open">🐞 気づいたこと</button>';
     h += '</div>';
+    if (note) h += renderNote();
     if (flash) { h += '<p class="warn">' + esc(flash) + '</p>'; flash = ''; }
     if (state.over) h += renderEnd();
     h += S.stageHtml(state, D, { auto: !!auto, ms: SPEEDS[speed].ms, copyScene: lastCopyScene(), study: state.quest.active ? G.studyProgress(state) : null });
@@ -179,7 +188,9 @@
       '<button class="main" data-act="pause"' + (auto ? '' : ' disabled') + '>⏸ 止める</button>' +
       (auto ? '<span class="muted">自動で進めている……</span>' : '<button data-act="end"' + (state.over || state.choice ? ' disabled' : '') + '>1ターン</button>') +
       '<select data-act="speed">' + Object.keys(SPEEDS).map((k) => '<option value="' + k + '"' + (speed === k ? ' selected' : '') + '>' + SPEEDS[k].name + '</option>').join('') + '</select></div>';
+    const keepNote = note && app.querySelector && app.querySelector('#note-text') ? app.querySelector('#note-text').value : null;
     app.innerHTML = h;
+    if (keepNote && app.querySelector && app.querySelector('#note-text')) app.querySelector('#note-text').value = keepNote;
     if (auto && app.querySelectorAll) {
       app.querySelectorAll('section.box button, section.box select, section.box input').forEach((el) => { if (!AUTO_OK.includes(el.dataset.act)) el.disabled = true; });
     }
@@ -323,11 +334,11 @@
           const v = D.VACATIONS[k];
           const open = G.placeOpen(state, k);
           const cost = v.trip ? v.cost * state.workers.length : v.cost; // 旅行は全員分
-          h += '<option value="' + k + '"' + ((p.place || 'home') === k ? ' selected' : '') + (open ? '' : ' disabled') + '>' + v.name + (v.cost ? '(' + cost + '銀貨/週' + (v.trip ? '、' + state.workers.length + '人分' : '') + ')' : '') + (open ? '' : '(' + v.seasons.join('・') + 'だけ)') + '</option>';
+          h += '<option value="' + k + '"' + ((p.place || 'home') === k ? ' selected' : '') + (open ? '' : ' disabled') + '>' + v.name + (v.cost ? '(' + cost + (v.trip ? '銀貨、' + state.workers.length + '人分・1週' : '銀貨/週') + ')' : '') + (open ? '' : '(' + v.seasons.join('・') + 'だけ)') + '</option>';
         });
         h += '</select></div>';
         const pv = D.VACATIONS[p.place || 'home'];
-        const pn = pv.trip ? '工房を閉めて、全員で行く。費用は1人' + pv.cost + '銀貨ずつ。体力が週に+' + pv.moodPlus + '多く戻る。帰ったら前の仕事の続きに戻る' : pv.moodPlus < 0 ? '休みながら歩き回る。体力の戻りは週に' + (-pv.moodPlus) + '少ない' : 'ゆっくり休む。へとへとの時はいつもここ';
+        const pn = pv.trip ? '工房を閉めて、全員で1週行く。費用は1人' + pv.cost + '銀貨ずつ。体力が+' + pv.moodPlus + '多く戻る。帰ったら前の仕事の続きに戻る' : pv.moodPlus < 0 ? '休みながら歩き回る。体力の戻りは週に' + (-pv.moodPlus) + '少ない' : 'ゆっくり休む。へとへとの時はいつもここ';
         h += '<p class="muted">' + pn + (p.place && p.place !== 'home' ? '。何か起きるかもしれない' : '') + '</p>';
       } else {
         h += '</div>';
@@ -409,7 +420,9 @@
       return '<b>' + t.name + ' ' + G.poolCount(state, t.id) + '</b><span class="muted">(' + esc(who) + '、古いのは' + Math.min.apply(null, lots.map((l) => l.turn)) + 'ターン目)</span>';
     });
     h += '<p>' + (rows.length ? rows.join('<br>') : '<span class="muted">まだ空。鍛冶の役割で貯まる</span>') + '</p>';
-    h += '<p class="muted">古いものから使う。使った時に、貯めた人に経験が入る(貯めるだけでは入らない)。上限を超えた分はあふれて消える</p>';
+    const soon = G.poolSoon(state);
+    if (soon.over) h += '<p class="warn">来週あふれる見込み(いま' + soon.now + '、来週+' + soon.est + '、上限' + soon.cap + ')。作って使うか、鍛冶の役割を休ませて</p>';
+    h += '<p class="muted">古いものから使う。使った時に、貯めた人に経験が入る(貯めるだけでは入らない)。上限を超えた分はあふれて消える。あふれそうな週の前に、クロが一言言う</p>';
     if (state.fidget) h += '<p class="role">クロ: ' + esc(state.fidget) + '</p>';
     return h + '</section>';
   }
@@ -777,6 +790,10 @@
     const box = (k, label) => '<label class="chk"><input type="checkbox" data-act="setting" data-k="' + k + '"' + (st[k] ? ' checked' : '') + '> ' + label + '</label>';
     h += '<h2>掲示板</h2><p class="muted">全部は受けきれない数が並ぶ。受けなければ、そのうち剥がれる(減点なし)。緊急は' + B.urgentDeadline + 'ターンで、報酬は' + B.urgentRate + '倍</p>';
     h += '<div class="row">' + box('kuroPicks', 'クロに任せる(倉のポイントで作れる依頼を、クロが選んで受けて作る。足りない素材は割高で買ってくる)') + '</div>';
+    h += '<div class="row"><span>クロに任せても倉に残す分:</span>' + D.TIERS.filter((t) => !t.joint && !t.lordOnly).map((t) => {
+      const n = G.keepOf(state, t.id);
+      return '<span class="keep">' + t.name + ' <button class="mini" data-act="kuro-keep" data-t="' + t.id + '" data-d="-1"' + (n <= 0 ? ' disabled' : '') + '>−</button> <b>' + n + '</b> <button class="mini" data-act="kuro-keep" data-t="' + t.id + '" data-d="1">＋</button></span>';
+    }).join(' ') + '<span class="muted">(領主の品の分など。この数より減るなら、クロは手を付けない)</span></div>';
     if (!state.offers.length) h += '<p class="muted">いまは貼られていない。</p>';
     state.offers.forEach((o) => {
       const def = G.requestDef(o.id);
@@ -930,10 +947,26 @@
     h += '<div class="row"><button data-act="history-csv">記録をCSVで保存</button><span class="muted">週ごとの1行(お金の出入り・腕・採取・作った数・評判・節目)。表計算で開ける</span></div>';
     return h;
   }
-  function downloadText(name, text) {
+  function loadNotes() {
+    try { const a = JSON.parse(localStorage.getItem(NOTE_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  }
+  function saveNotes(list) {
+    try { localStorage.setItem(NOTE_KEY, JSON.stringify(list.slice(-NOTE_MAX))); return true; } catch (e) { return false; }
+  }
+  function renderNote() {
+    const n = loadNotes().length;
+    let h = '<section class="box note"><h3>🐞 気づいたこと(' + note.turn + 'ターン目・' + esc((TABS.find((t) => t[0] === note.tab) || [0, note.tab])[1]) + 'のタブ)</h3>';
+    h += '<p class="muted">押した時の画面の文字と、ゲームの状態をいっしょに残す。絵の写しは撮れない(ページだけでは画面を写真にできない)。残すのはこの端末の中だけ</p>';
+    h += '<textarea id="note-text" rows="4" placeholder="おかしかった所、こうしたい所"></textarea>';
+    h += '<div class="row"><button data-act="note-save">残す</button><button data-act="note-cancel">やめる</button></div>';
+    h += '<p class="muted">残した記録 ' + n + '件(' + NOTE_MAX + '件まで、古いものから消える)</p>';
+    if (n) h += '<div class="row"><button data-act="note-export">まとめて書き出す</button><button data-act="note-clear">全部消す</button><span class="muted">書き出したファイルを、非公開の置き場か、チャットでクロに渡す</span></div>';
+    return h + '</section>';
+  }
+  function downloadText(name, text, type) {
     if (typeof document === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL) { flash = 'この画面では保存できない'; return; }
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+    a.href = URL.createObjectURL(new Blob([text], { type: type || 'text/csv;charset=utf-8' }));
     a.download = name;
     document.body.appendChild(a);
     a.click();
@@ -961,6 +994,41 @@
     const act = el.dataset.act;
     if (auto && !AUTO_OK.includes(act)) return;
     if (act !== 'reset') resetArmed = false;
+    if (act !== 'note-clear') noteClearArmed = false;
+    if (act === 'note-open') {
+      stopAuto();
+      note = { at: new Date().toISOString(), turn: state.turn, tab, screen: String(app.innerText || app.textContent || '').slice(0, 20000) };
+      render();
+      return;
+    }
+    if (act === 'note-cancel') { note = null; render(); return; }
+    if (act === 'note-save') {
+      const ta = app.querySelector ? app.querySelector('#note-text') : null;
+      const text = ta ? ta.value.trim() : '';
+      if (!text) { flash = '何か書いてから「残す」'; render(); if (app.querySelector && app.querySelector('#note-text')) app.querySelector('#note-text').value = ''; return; }
+      const list = loadNotes();
+      list.push(Object.assign({}, note, { note: text, version: state.version, state: JSON.parse(JSON.stringify(state)) }));
+      flash = saveNotes(list) ? '残した(' + Math.min(list.length, NOTE_MAX) + '件目)。続きはそのまま遊べる' : '残せなかった(この端末の置き場がいっぱい)';
+      note = null;
+      render();
+      return;
+    }
+    if (act === 'note-export') {
+      const list = loadNotes();
+      const d = new Date();
+      const pad = (x) => String(x).padStart(2, '0');
+      downloadText('kobo-notes-' + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + '-' + pad(d.getHours()) + pad(d.getMinutes()) + '.json', JSON.stringify({ kind: 'kobo-game-notes', exportedAt: d.toISOString(), notes: list }, null, 1), 'application/json;charset=utf-8');
+      render();
+      return;
+    }
+    if (act === 'note-clear') {
+      if (!noteClearArmed) { noteClearArmed = true; flash = 'もう一度「全部消す」を押すと、残した記録が消える'; render(); return; }
+      noteClearArmed = false;
+      saveNotes([]);
+      flash = '残した記録を消した';
+      render();
+      return;
+    }
     if (act === 'end') {
       sinceTurn = null;
       sellOnStart();
@@ -982,6 +1050,9 @@
       save();
     } else if (act === 'plan-now') {
       flash = G.applyNextNow(state, el.dataset.w) || '新しい計画に替えた。作り途中は捨てた';
+      save();
+    } else if (act === 'kuro-keep') {
+      flash = G.setKuroKeep(state, el.dataset.t, G.keepOf(state, el.dataset.t) + Number(el.dataset.d)) || '';
       save();
     } else if (act === 'plan-count') {
       const a = Object.assign({}, G.planDraft(state, el.dataset.w).alloc);

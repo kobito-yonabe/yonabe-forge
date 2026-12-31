@@ -26,6 +26,7 @@
         "tiredRate": 0.6,
         "poolCap": 60,
         "expPerPoint": 0.15,
+        "lordLeftover": "normal",
         "kuroShare": 0.25,
         "extraBonus": 0.08,
         "extraMax": 3,

@@ -358,7 +358,7 @@ test('休みの行き先を選べて、カードは絵の枠と文の枠で出�
   const u = boot();
   u.change({ act: 'action', w: 'kuro' }, 'rest');
   assert.match(u.app.innerHTML, /data-act="place" data-w="kuro"/);
-  assert.match(u.app.innerHTML, /<option value="sea" disabled>旅行: 海\(40銀貨\/週、2人分\)\(夏だけ\)/, "春は選べない。旅行は全員分の費用");
+  assert.match(u.app.innerHTML, /<option value="sea" disabled>旅行: 海\(40銀貨、2人分・1週\)\(夏だけ\)/, "春は選べない。旅行は全員分の費用");
   assert.match(u.app.innerHTML, /<option value="forest">森を探索/);
   const G = u.ctx.KoboGame;
   const s = savedOf(u);
@@ -407,4 +407,43 @@ test('ねいろの画面の役割は、旅行などで中身が変わったら�
   u.click({ act: 'end' });
   u.change({ act: 'action', w: 'neiro' }, 'gather');
   assert.strictEqual(savedOf(u).plans.neiro.action, 'gather', '選び直せば、そのとおりになる');
+});
+
+test('🐞 気づいたこと: 押すと書く欄が出て、残すと画面の文字とゲームの状態が端末に残る(12/31 遊んだ感想)', () => {
+  const u = boot();
+  u.app.innerText = '工房 鍛冶 倉の鍛冶ポイント';
+  assert.match(u.app.innerHTML, /data-act="note-open"/);
+  u.click({ act: 'note-open' });
+  assert.match(u.app.innerHTML, /id="note-text"/);
+  assert.match(u.app.innerHTML, /絵の写しは撮れない/);
+  // 空では残さない
+  u.click({ act: 'note-save' });
+  assert.match(u.app.innerHTML, /何か書いてから/);
+  u.click({ act: 'note-open' });
+  u.app.querySelector = (sel) => (sel === '#note-text' ? { value: '高の計画が直せない' } : null);
+  u.click({ act: 'note-save' });
+  assert.doesNotMatch(u.app.innerHTML, /id="note-text"/, '残したら閉じる');
+  const notes = JSON.parse(u.store['kobo-game-notes-v1']);
+  assert.strictEqual(notes.length, 1);
+  assert.strictEqual(notes[0].note, '高の計画が直せない');
+  assert.match(notes[0].screen, /倉の鍛冶ポイント/);
+  assert.strictEqual(notes[0].state.turn, 1);
+  u.app.querySelector = () => null;
+  u.click({ act: 'note-open' });
+  assert.match(u.app.innerHTML, /残した記録 1件/);
+  u.click({ act: 'note-clear' });
+  assert.match(u.app.innerHTML, /もう一度「全部消す」/);
+  u.click({ act: 'note-open' });
+  u.click({ act: 'note-clear' });
+  u.click({ act: 'note-clear' });
+  assert.deepStrictEqual(JSON.parse(u.store['kobo-game-notes-v1']), []);
+});
+
+test('町: クロに任せても倉に残す分を、段階ごとに決められる', () => {
+  const u = boot();
+  u.click({ act: 'tab', tab: 'town' });
+  assert.match(u.app.innerHTML, /クロに任せても倉に残す分/);
+  u.click({ act: 'kuro-keep', t: 'normal', d: '1' });
+  u.click({ act: 'kuro-keep', t: 'normal', d: '1' });
+  assert.match(u.app.innerHTML, /普 <button class="mini" data-act="kuro-keep" data-t="normal" data-d="-1">−<\/button> <b>2<\/b>/);
 });
