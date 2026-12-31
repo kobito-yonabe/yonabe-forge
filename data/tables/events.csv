@@ -1,0 +1,4 @@
+id,title,place,who,season,once,chance,art_slot,art_note,art_image,placeholder_kuro,note
+sea-kuro-crowd,群れのクロの海,sea,kuro,夏,yes,,sea-kuro-crowd,浜に並ぶたくさんのクロ。水着はクロごとに違う(作者「クロキャラごとに👙異なると」)。砂のお城、浮き輪,art/sea-kuro-crowd.png,7,
+forest-acorn-hut,森のどんぐり小屋,forest,kuro,,,0.35,forest-acorn-hut,森の奥の、どんぐりでできた小さな小屋。中にクロがいる,,2,
+town-street-rumor,屋台の立ち話,town,,,,0.35,town-street-rumor,夕方の屋台通り。焼き菓子の湯気,,1,

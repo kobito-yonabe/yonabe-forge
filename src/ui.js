@@ -4,29 +4,36 @@
   const D = window.KoboData;
   const G = window.KoboGame;
   const S = window.KoboStage;
-  const SAVE_KEY = 'kobo-game-proto-v4'; // 12/29 鍛冶ポイントで作り直した。前の保存は使わない
+  const SAVE_KEY = 'kobo-game-proto-v5'; // 12/30 1ターンを1週にした。前の保存は使わない
   const app = document.getElementById('app');
   let state = load() || G.newGame();
   let flash = '';
-  const draft = { master: null, kuro: null }; // 画面だけで持つ作る物の下書き
+  const draft = {}; // 画面だけで持つ作る物の下書き(人ごと)
+  // 下書きを全員分捨てる(ねいろなど、後から来た人の分も。前は工房主とクロだけで、ねいろの下書きが残って画面と中身がずれた)
+  function clearDrafts() { Object.keys(draft).forEach((k) => { draft[k] = null; }); }
   let resetArmed = false;
   let showResult = false;
   let tab = 'workshop';
   // 依頼と工房の仕事を替える時の確かめ(作者「工房優先でよい？って聞く」「2回目以降確認不要のチェック」)
   let ask = null;
   // 自動の間に押せるのは、止める・速さ・見る所の切り替えだけ(作者「自動で動いてるときはボタン押せない」)
-  const AUTO_OK = ['pause', 'tab', 'lib', 'lot-filter'];
+  const AUTO_OK = ['pause', 'tab', 'lib', 'lot-filter', 'history-csv'];
   const newTabs = new Set(); // 新しく出来るようになった物があるタブ
   const openPanels = new Set(); // 描き直しても、開いた畳みは開いたままにする
   function openAttr(key) { return ' data-key="' + key + '"' + (openPanels.has(key) ? ' open' : ''); }
+  const closedPanels = new Set(); // 最初は開いていて、畳んだら畳んだままにするもの(ターンの結果)
 
   // 自動で進める(作者「ユーザーが止めなければそのまま進む」「イベントだけ選択したら」)
-  const SPEEDS = { slow: { name: 'ゆっくり', ms: 2000 }, normal: { name: 'ふつう', ms: 1200 }, fast: { name: 'はやい', ms: 500 } };
+  // 1ターン=1週になってターンが倍になったので、ふつうとはやいを少し速くした(仮)
+  const SPEEDS = { slow: { name: 'ゆっくり', ms: 2000 }, normal: { name: 'ふつう', ms: 1000 }, fast: { name: 'はやい', ms: 400 } };
   let speed = 'normal';
   let auto = null;
+  // 自動で進めている間の知らせは流して、止まった時にまとめて見せる(作者「眺めながら進められる設計なのに、毎ターン何かしら入力があってバタバタ」)
+  let sinceTurn = null;
   function startAuto() {
     if (auto || state.over || state.choice) return;
     ask = null;
+    sinceTurn = state.turn;
     auto = setInterval(() => {
       advance(false);
       const why = stopReason();
@@ -44,21 +51,20 @@
   function advance(manual) {
     // 下書きは変えた時に役割へ入れてある。ここで入れ直すと、役割の進み(1/3など)が毎ターン0に戻る
     G.endTurn(state);
-    draft.master = null; draft.kuro = null;
+    clearDrafts();
     showResult = true;
     state.log.filter((l) => l.kind === 'unlock' && l.turn >= state.turn - 1 && !l.seen).forEach((l) => { newTabs.add(D.UNLOCKS[l.unlock].tab); l.seen = true; });
     save();
-    if (manual) window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  const TABS = [['workshop', '工房'], ['smith', '鍛冶'], ['store', '倉庫'], ['recipes', '資料室'], ['town', '町'], ['guild', 'ギルド'], ['manor', '領主の館']];
+  const TABS = [['workshop', '工房'], ['smith', '鍛冶'], ['store', '倉庫'], ['recipes', '資料室'], ['town', '町'], ['guild', 'ギルド'], ['manor', '領主の館'], ['history', '歩み']];
 
   function load() {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return null;
       const s = JSON.parse(raw);
-      return s && s.version === 4 ? G.migrate(s) : null;
+      return s && s.version === 5 ? G.migrate(s) : null;
     } catch (e) { return null; }
   }
   function save() {
@@ -87,6 +93,8 @@
     if (p.action === 'recipe' && !p.recipe) p.recipe = knownRecipes().find((r) => !state.quest.made[r]) || knownRecipes()[0];
     const err = G.setPlan(state, wid, p);
     if (err) { flash = err; draft[wid] = null; }
+    // 旅行は全員の役割を変えるので、ほかの人の下書きも捨てる
+    Object.keys(draft).forEach((k) => { if (k !== wid) draft[k] = null; });
     save();
   }
 
@@ -135,7 +143,7 @@
   function render() {
     const se = G.seasonOf(state.turn);
     let h = '<div class="top"><h1>冬が来るまでの工房(仮)</h1>';
-    h += '<span>1年目 <b>' + se.name + '</b> ' + se.index + '/' + se.length + '・ターン <b>' + state.turn + '</b>/' + D.TOTAL_TURNS + '</span>';
+    h += '<span>1年目 <b>' + se.name + '</b> ' + se.index + '/' + se.length + '・ターン <b>' + state.turn + '</b>/' + D.TOTAL_TURNS + '<span class="muted">(1ターン=1週)</span></span>';
     h += '<span>銀貨 ' + countUp('money') + delta('money') + '</span>';
     h += '<span>倉庫 品物<b>' + state.items.length + '</b>' + delta('items') + ' 素材<b>' + numbersNow().mats + '</b>' + delta('mats') + '</span>';
     h += '<span>評判 領主<b>' + state.rep.lord + '</b> 町<b>' + state.rep.town + '</b> 外<b>' + state.rep.outer + '</b></span>';
@@ -161,6 +169,7 @@
     else if (tab === 'guild') h += renderGuild();
     else if (tab === 'recipes') h += renderLibrary();
     else if (tab === 'store') h += renderStore();
+    else if (tab === 'history') h += renderHistory();
     else h += renderManor();
     h += '</section>';
     const lack = G.shortage(state, state.plans);
@@ -179,6 +188,7 @@
 
   function tabBadge(id) {
     if (newTabs.has(id)) return '新';
+    if (id === 'smith' && state.planOpen && state.planTouched !== state.turn) return '見直し';
     if (id === 'town' && state.requests.length) return String(state.requests.length);
     if (id === 'manor' && state.unlocked.lord && !state.lord.done && !state.lord.failed) return '!';
     if (id === 'recipes' && state.quest.active && !state.quest.done && !state.quest.failed) return '!';
@@ -189,12 +199,25 @@
   function renderChoice() {
     if (!state.choice || state.over) return '';
     const c = G.choiceDef(state.choice);
-    let h = '<section class="box choice"><b>' + esc(c.who) + '</b>「' + esc(c.text) + '」<div class="row">';
+    let h = c.card ? cardHtml(c.card) : '<section class="box choice"><b>' + esc(c.who) + '</b>「' + esc(c.text) + '」<div class="row">';
     c.options.forEach((o, i) => {
       const err = G.canChoose(state, o);
       h += '<button data-act="choose" data-i="' + i + '"' + (err ? ' disabled' : '') + '>' + esc(o.label) + '</button>' + (err ? '<span class="muted">' + esc(err) + '</span>' : '');
     });
     return h + '</div><p class="muted">選ばずに進めると「' + esc(c.options[c.options.length - 1].label) + '」になる</p></section>';
+  }
+
+  // イベント指示カード: 絵の枠と文の枠。絵が届いていなければ仮の絵(クロを並べるだけ)
+  function cardHtml(card) {
+    const art = card.art || {};
+    let pic;
+    if (art.image) pic = '<img src="' + esc(art.image) + '" alt="' + esc(card.title) + '">';
+    else {
+      const n = (art.placeholder && art.placeholder.kuro) || 1;
+      pic = '<div class="crowd">' + Array.from({ length: n }, () => (S ? S.figure('kuro') : '')).join('') + '</div><p class="muted">絵の枠「' + esc(art.slot || card.id) + '」(仮の絵)</p>';
+    }
+    return '<section class="box choice card"><h3>' + esc(card.title) + '</h3><div class="art">' + pic + '</div>' +
+      card.lines.map((l) => '<p>' + esc(l) + '</p>').join('') + '<div class="row">';
   }
 
   // 依頼と工房の仕事を替える時の確かめ
@@ -235,14 +258,20 @@
   function renderLastTurn() {
     const t = state.over ? state.turn : state.turn - 1;
     if (t < 1 || !showResult) return '';
-    const logs = state.log.filter((l) => (l.turn === t && !['money', 'trade', 'choice'].includes(l.kind) && !(l.kind === 'info' && l.text.startsWith('ギルドの噂'))) || (l.turn === t + 1 && (l.kind === 'event' || l.kind === 'unlock')));
+    const quiet = (l) => ['money', 'trade', 'choice'].includes(l.kind) || (l.kind === 'info' && l.text.startsWith('ギルドの噂'));
+    // 自動で進めて止まった時は、進め始めてからの知らせをまとめて(鍛冶で貯めた・作ったの行は省く)
+    const from = !auto && sinceTurn !== null && sinceTurn < t ? sinceTurn : t;
+    const busy = (l) => from < t && l.kind === 'work';
+    let logs = state.log.filter((l) => (l.turn >= from && l.turn <= t && !quiet(l) && !busy(l)) || (l.turn === t + 1 && (l.kind === 'event' || l.kind === 'unlock')));
     if (!logs.length) return '';
-    let h = '<section class="box result"><h2>ターン' + t + 'の結果</h2><div class="log">';
+    if (logs.length > 40) logs = logs.slice(-40);
+    // 畳める。畳んだら次のターンも畳んだまま(作者「上の情報が多すぎて、実際の操作まで行くのと終わった後、うえに戻るのが手間」)
+    let h = '<details class="box result"' + (closedPanels.has('result') ? '' : ' open') + ' data-close-key="result"><summary><b>' + (from < t ? 'ターン' + from + '〜' + t + 'の知らせ(止まるまで流した分)' : 'ターン' + t + 'の結果') + '</b><span class="muted">(' + logs.length + '件)</span></summary><div class="log">';
     logs.forEach((l) => { h += '<p class="' + (l.kind === 'report' ? 'report' : l.kind === 'unlock' ? 'unlock' : l.kind === 'info' ? 'info' : l.kind === 'role' ? 'role' : l.kind === 'copy' ? 'copy' : '') + '">' + esc(l.text) + '</p>'; });
-    return h + '</div></section>';
+    return h + '</div></details>';
   }
 
-  const ACTIONS = { smith: '鍛冶(ポイントを貯める)', chores: '家事', rest: '休む', gather: '町はずれで採取', craft: '作る', mass: '量産(1ターン' + D.ECONOMY.massCount + 'つ)', random: 'でたらめ製作', copy: '素材の複製', research: '調べもの(お題)', recipe: 'レシピで作る(お題)' };
+  const ACTIONS = { smith: '鍛冶(ポイントを貯める)', chores: '家事', rest: '休む(行き先を選ぶ)', gather: '町はずれで採取', craft: '作る', mass: '量産(1ターン' + D.ECONOMY.massCount + 'つ)', random: 'でたらめ製作', copy: '素材の複製', research: '調べもの(お題)', recipe: 'レシピで作る(お題)' };
   function aimName(aim) { return aim === 'cheap' ? '安く作る' : aim && aim !== 'auto' ? '「' + D.TRAITS[aim].name + '」を狙う' : 'おまかせ'; }
 
   function renderWorkshop() {
@@ -250,7 +279,7 @@
     state.workers.forEach((w) => {
       const p = planOf(w.id);
       const role = state.plans[w.id] || {};
-      h += '<div class="worker"><div class="row"><b>' + esc(w.name) + '</b><span class="muted">腕 ' + G.skillOf(w) + '</span>' +
+      h += '<div class="worker"><div class="row"><b>' + esc(w.name) + '</b><span class="muted">腕 ' + G.skillOf(w) + '・採取 ' + G.gatherLv(w) + '</span>' +
         '<span class="hp"><span style="width:' + (shown ? shown.mood[w.id] : w.mood) + '%" data-bar-to="' + w.mood + '"></span></span><span class="muted">体力 ' + w.mood + (role.resting ? '(休憩中)' : '') + '</span>' +
         (state.nextPlans[w.id] ? '<span class="next">次: ' + esc(G.planLabel(state.nextPlans[w.id])) + '</span>' : '') +
         (state.held[w.id] ? '<span class="next">後回し: ' + esc(G.planLabel(state.held[w.id])) + '</span>' : '') + '</div>';
@@ -286,7 +315,20 @@
       } else if (p.action === 'copy') {
         h += '<select data-act="lot" data-w="' + w.id + '">';
         lotGroups().forEach((g) => { h += '<option value="' + g.lot.id + '"' + (p.lotId === g.lot.id || g.ids.includes(p.lotId) ? ' selected' : '') + '>' + esc(g.name) + '(' + g.ids.length + ')</option>'; });
-        h += '</select></div><p class="muted">同じ個性の素材を1ターンに1つ増やす。お菓子代' + D.COPY_COST + '銀貨と体力を使う</p>';
+        h += '</select></div><p class="muted">同じ個性の素材を2週で1つ増やす。お菓子代' + D.COPY_COST + '銀貨と体力を使う</p>';
+      } else if (p.action === 'rest') {
+        // 休みの行き先(作者「休みにどこ行くか指定できて、バカンスとかイベントあっても良いね」)
+        h += '<select data-act="place" data-w="' + w.id + '">';
+        Object.keys(D.VACATIONS).forEach((k) => {
+          const v = D.VACATIONS[k];
+          const open = G.placeOpen(state, k);
+          const cost = v.trip ? v.cost * state.workers.length : v.cost; // 旅行は全員分
+          h += '<option value="' + k + '"' + ((p.place || 'home') === k ? ' selected' : '') + (open ? '' : ' disabled') + '>' + v.name + (v.cost ? '(' + cost + '銀貨/週' + (v.trip ? '、' + state.workers.length + '人分' : '') + ')' : '') + (open ? '' : '(' + v.seasons.join('・') + 'だけ)') + '</option>';
+        });
+        h += '</select></div>';
+        const pv = D.VACATIONS[p.place || 'home'];
+        const pn = pv.trip ? '工房を閉めて、全員で行く。費用は1人' + pv.cost + '銀貨ずつ。体力が週に+' + pv.moodPlus + '多く戻る。帰ったら前の仕事の続きに戻る' : pv.moodPlus < 0 ? '休みながら歩き回る。体力の戻りは週に' + (-pv.moodPlus) + '少ない' : 'ゆっくり休む。へとへとの時はいつもここ';
+        h += '<p class="muted">' + pn + (p.place && p.place !== 'home' ? '。何か起きるかもしれない' : '') + '</p>';
       } else {
         h += '</div>';
       }
@@ -322,29 +364,38 @@
   function renderPlan() {
     const edit = G.planEditable(state);
     const next = G.nextPlanTurn(state);
-    let h = '<section class="box"><h3>今季の鍛冶の計画</h3><p class="muted">' + (edit ? 'このターンは変えられる。鍛冶の役割の人が、毎ターンこの分を貯める' : '季節の初めにだけ変えられる。' + (next ? '次は' + next + 'ターン目' : 'この試作では、もう変えられない')) + '</p>';
+    let h = '<section class="box"><h3>今季の鍛冶の計画</h3><p class="muted">' + (edit ? '<b>見直せる</b>(' + esc(state.planWhy || '') + ')。変えたら、このターンの終わりに閉じる。変えなければ、変えるまで開いたまま。鍛冶の役割の人が、計画を順に打って倉に貯める。1週に打てるのは腕の分。1回りは2週で打てる分(腕×3)まで' : '見直せるのは、季節が変わった時か腕が上がった時。' + (next ? '次の季節は' + next + 'ターン目' : 'この試作では、次の季節は無い')) + '</p>';
     h += '<table class="lines"><tr><th></th>';
     const tiers = D.TIERS.filter((t) => !t.joint);
     tiers.forEach((t) => { h += '<th>' + t.name + '(' + t.cost + ')</th>'; });
-    h += '<th>使う/腕</th></tr>';
-    state.workers.forEach((w) => {
-      const a = state.smithPlan[w.id] || {};
-      h += '<tr><td>' + esc(w.name) + '</td>';
+    h += '<th>1回り/上限</th><th>順</th><th>今の回り</th></tr>';
+    state.workers.filter((w) => w.id === 'master' || w.id === 'kuro').forEach((w) => {
+      const dr = G.planDraft(state, w.id);
+      const a = dr.alloc;
+      h += '<tr><td>' + esc(w.name) + (state.smithNext[w.id] ? '<br><span class="muted">次の回りから</span>' : '') + '</td>';
       tiers.forEach((t) => {
         const open = G.tierOpen(state, t, w.id);
         const n = a[t.id] || 0;
         if (!open) { h += '<td class="muted">' + (t.only && t.only !== w.id ? '—' : '🔒') + '</td>'; return; }
         h += '<td>' + (edit ? '<button class="mini" data-act="plan-count" data-w="' + w.id + '" data-t="' + t.id + '" data-d="-1"' + (n <= 0 ? ' disabled' : '') + '>−</button> ' : '') + '<b>' + n + '</b>' +
-          (edit ? ' <button class="mini" data-act="plan-count" data-w="' + w.id + '" data-t="' + t.id + '" data-d="1"' + (G.planUsed(a) + t.cost > G.smithCap(state, w) ? ' disabled' : '') + '>＋</button>' : '') + '</td>';
+          (edit ? ' <button class="mini" data-act="plan-count" data-w="' + w.id + '" data-t="' + t.id + '" data-d="1"' + (G.planUsed(a) + t.cost > G.planCap(state, w) ? ' disabled' : '') + '>＋</button>' : '') + '</td>';
       });
-      h += '<td>' + G.planUsed(a) + '/' + G.smithCap(state, w) + '</td></tr>';
+      const used = G.planUsed(a);
+      const cap = G.smithCap(state, w);
+      h += '<td>' + used + '/' + G.planCap(state, w) + '<br><span class="muted">1週に' + cap + (used > cap ? '、' + Math.ceil(used / cap) + '週で1回り' : '') + '</span></td>';
+      const ord = dr.order;
+      const ordName = { high: '高い方から', low: '低い方から' };
+      h += '<td>' + (edit ? ['high', 'low'].map((o) => '<button class="mini" data-act="plan-order" data-w="' + w.id + '" data-o="' + o + '"' + (ord === o ? ' disabled' : '') + '>' + ordName[o] + '</button>').join(' ') : ordName[ord]) + '</td>';
+      const pr = G.smithProgress(state, w.id);
+      h += '<td>' + (pr.total ? pr.done + '/' + pr.total + (pr.tier ? '<br><span class="muted">次は' + G.tierDef(pr.tier).name + (pr.part ? '(' + pr.part + '/' + pr.cost + ')' : '') + '</span>' : '') : '—') +
+        (state.smithNext[w.id] ? '<br><button class="mini" data-act="plan-now" data-w="' + w.id + '">今すぐ新しい計画に(作り途中' + pr.done + 'は捨てる)</button>' : '') + '</td></tr>';
     });
     h += '</table>';
     const sp = G.tierDef('special');
     if (G.tierOpen(state, sp)) {
       h += '<div class="row"><label class="chk"><input type="checkbox" data-act="joint"' + (state.smithPlan.joint ? ' checked' : '') + (edit ? '' : ' disabled') + '> 二人がかりで特別に専念する(2人とも鍛冶の時だけ。' + sp.cost + 'で特別1)</label></div>';
     }
-    h += '<p class="muted">高は領主の品(物納の剣・鎧、お題の品)にだけ使う。' + (G.lordWorkOpen(state) ? '' : 'いまは領主の品の話がない。') + '最高は工房主の腕' + G.tierDef('best').needSkill + '、特別はクロの腕' + sp.needSkill + 'で開いて、二人がかりで貯める(仮)</p>';
+    h += '<p class="muted">高は領主の品(物納の剣・鎧、お題の品)にだけ使う。' + (G.lordWorkOpen(state) ? '' : 'いまは領主の品の話がない。') + '最高は工房主の腕' + G.tierDef('best').needSkill + '、特別はクロの腕' + sp.needSkill + 'で開いて、二人がかりで貯める(仮)。途中で調べものなどに切り替えても、今の回りの進みは残り、鍛冶に戻ると続きから。1回り打ち終えて余った腕は次の回りに回す。打っている途中に計画や順を変えると次の回りから。今すぐ替えると、作り途中は捨てて頭から</p>';
     return h + '</section>';
   }
   function renderPool() {
@@ -385,11 +436,12 @@
     return h + '<p class="muted">作り方と素材は資料室のレシピ帳に。高のポイントは、お題の話が来たターンに計画へ入れられる</p></section>';
   }
   function makeTiers() {
-    return D.TIERS.filter((t) => G.poolCount(state, t.id) > 0 || t.id === 'low' || t.id === 'normal' || (t.lordOnly && G.lordBase(mk.base) && G.lordWorkOpen(state)));
+    const lv = G.tierIndex((D.BASES[mk.base] || {}).level || 'low');
+    return D.TIERS.filter((t) => G.tierIndex(t.id) >= lv && (G.poolCount(state, t.id) > 0 || t.id === 'low' || t.id === 'normal' || (t.lordOnly && G.lordBase(mk.base) && G.lordWorkOpen(state))));
   }
   function renderMake() {
     if (!state.unlocked.bases.includes(mk.base)) mk.base = state.unlocked.bases[0];
-    if (!makeTiers().some((t) => t.id === mk.tier)) mk.tier = 'low';
+    if (!makeTiers().some((t) => t.id === mk.tier)) mk.tier = G.minTierFor(mk.base, 'low');
     if (mk.aim !== 'auto' && mk.aim !== 'cheap' && (!state.unlocked.aim || !G.aimOptions(mk.base).includes(mk.aim))) mk.aim = 'auto';
     let h = '<section class="box"><h3>まとめて作る(ターンは使わない)</h3><div class="row">';
     h += '<select data-act="mk-base">' + state.unlocked.bases.map((b) => '<option value="' + b + '"' + (mk.base === b ? ' selected' : '') + '>' + D.BASES[b].name + '(難しさ ' + G.tierDef(D.BASES[b].level).name + ')</option>').join('') + '</select>';
@@ -453,7 +505,9 @@
   }
 
   function actionsFor(wid) {
+    const wdef = D.WORKERS.find((x) => x.id === wid);
     return Object.keys(ACTIONS).filter((v) => {
+      if (wdef && wdef.can && !wdef.can.includes(v)) return false; // ねいろは家事・採取・休むだけ
       if (v === 'craft' || v === 'mass') return false; // 作るのは鍛冶ポイントの割り振りで(12/29)
       if ((v === 'mass' || v === 'random' || v === 'copy') && wid !== 'kuro') return false;
       if (v === 'copy' && (!state.unlocked.copy || !state.lots.length)) return false;
@@ -692,7 +746,9 @@
       const nfs = x.base === 'furnace' || x.forLord ? '' : '<label class="chk nfs"><input type="checkbox" data-act="nfs" data-ids="' + ids.join(',') + '"' + (x.notForSale ? ' checked' : '') + '> 非売品</label>';
       const rsv = G.reservedFor(state, x);
       h += '<li class="item-row"><div class="item-main">' + (rsv ? '<span class="next">取り置き: ' + esc(G.requestDef(rsv).who) + '</span> ' : '') + '<span class="q-' + x.quality + '">[' + qName(x.quality) + (x.score !== undefined ? ' ' + x.score : '') + ']</span> ' + esc(x.name) + (n > 1 ? ' <b>×' + n + '</b>' : '') +
-        (hidden.length ? ' <span class="muted">ほかに' + hidden.map((t) => D.TRAITS[t].name).join('・') + '</span>' : '') +
+        // 名前に出ない個性(4つ目から)は、詳細でレア度とLvを見せる(作者「4つ目以降はアイテムの詳細見ないとわからない」)
+        (x.traits.length ? ' <details class="traits"><summary class="muted">個性' + x.traits.length + (hidden.length ? '(名前に出ないもの' + hidden.length + ')' : '') + '</summary>' +
+          x.traits.map((t) => '<span class="trait r-' + ((D.TRAITS[t].rarity) || 'normal') + '">' + esc(D.TRAITS[t].name) + (G.traitLvOf(x, t) > 1 ? ' Lv' + G.traitLvOf(x, t) : '') + '<small>' + G.traitRarity(t).name + '</small></span>').join('') + '</details>' : '') +
         (x.notes && x.notes.length ? ' <span class="muted">※' + esc(x.notes.join('、')) + '</span>' : '');
       if (selling && !x.notForSale && !x.forLord) h += '<div class="row"><button data-act="sell" data-id="' + x.id + '"' + (state.soldThisTurn >= D.ECONOMY.sellLimit ? ' disabled' : '') + '>売る ' + G.sellPrice(state, x) + '</button></div>';
       else if (!selling && x.base === 'furnace') h += '<div class="row"><button data-act="furnace" data-id="' + x.id + '">工房に据える</button><span class="muted">据えると品質+' + G.furnaceBonusOf(x) + '(今の炉は+' + G.furnaceBonus(state) + ')</span></div>';
@@ -752,6 +808,8 @@
     if (!state.unlocked.board) return h + '<p class="muted">まだ掲示板がない。</p>';
     if (state.quest.active && !state.quest.done && !state.quest.failed) {
       h += '<div class="row"><button data-act="rumor"' + (state.quest.rumorTurn === state.turn || state.money < D.RUMOR_COST ? ' disabled' : '') + '>酒場で噂を聞く(' + D.RUMOR_COST + '銀貨、1ターン1回)</button><span class="muted">お題の手がかりが聞けることがある</span></div>';
+      const asks = (state.quest.guildAsks || []).length;
+      h += '<div class="row"><button data-act="guild-study"' + (state.money < D.QUEST_STUDY.guildFee ? ' disabled' : '') + '>調べを頼む(' + D.QUEST_STUDY.guildFee + '銀貨)</button><span class="muted">1つ頼むと、' + D.QUEST_STUDY.guildWeeks + '週で必ず1つ分かる' + (asks ? '。頼んでいる分 ' + asks : '') + '。何もしなくても、週に' + Math.round(D.QUEST_STUDY.naturalRate * 100) + '%ずつ町の噂で分かっていく</span></div>';
     }
     const posted = state.board.find((b) => b.status === 'posted');
     if (posted) {
@@ -807,6 +865,81 @@
     return h;
   }
 
+  // ---- 歩み: 週ごとの線と節目、収支の帳面(作者「CIVのクリア後のグラフ」「一部軌跡を表示してくれる」) ----
+  const LINE_COLORS = ['#7a4b1e', '#1f5f8a', '#2f6b2f', '#a3361b'];
+  function lineChart(title, series, hist, steps) {
+    const W = 560, H = 140, L = 40, R = 8, T = 14, B = 20;
+    const n = hist.length;
+    const vals = series.reduce((a, s) => a.concat(s.values.filter((v) => v !== undefined)), []);
+    let lo = Math.min(0, ...vals), hi = Math.max(1, ...vals);
+    if (hi === lo) hi = lo + 1;
+    const x = (i) => L + (n <= 1 ? 0 : (i * (W - L - R)) / (n - 1));
+    const y = (v) => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+    let g = '<figure class="chart"><figcaption>' + esc(title) + '</figcaption><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(title) + '">';
+    g += '<line class="axis" x1="' + L + '" y1="' + y(lo) + '" x2="' + (W - R) + '" y2="' + y(lo) + '"/>';
+    g += '<text class="tick" x="' + (L - 4) + '" y="' + (y(hi) + 4) + '" text-anchor="end">' + Math.round(hi) + '</text>';
+    g += '<text class="tick" x="' + (L - 4) + '" y="' + (y(lo) + 4) + '" text-anchor="end">' + Math.round(lo) + '</text>';
+    g += '<text class="tick" x="' + L + '" y="' + (H - 4) + '">' + hist[0].turn + '週</text>';
+    g += '<text class="tick" x="' + (W - R) + '" y="' + (H - 4) + '" text-anchor="end">' + hist[n - 1].turn + '週</text>';
+    steps.forEach((st) => {
+      const i = hist.findIndex((h) => h.turn === st.turn);
+      if (i < 0) return;
+      g += '<line class="step" x1="' + x(i) + '" y1="' + T + '" x2="' + x(i) + '" y2="' + y(lo) + '"><title>' + st.turn + '週目: ' + esc(st.texts.join(' / ')) + '</title></line>';
+      g += '<circle class="step-dot" cx="' + x(i) + '" cy="' + (T - 6) + '" r="6"/><text class="step-n" x="' + x(i) + '" y="' + (T - 2) + '" text-anchor="middle">' + st.n + '</text>';
+    });
+    series.forEach((s, k) => {
+      const pts = s.values.map((v, i) => (v === undefined ? null : x(i) + ',' + y(v))).filter(Boolean);
+      if (pts.length) g += '<polyline fill="none" stroke="' + LINE_COLORS[k % LINE_COLORS.length] + '" stroke-width="2" points="' + pts.join(' ') + '"/>';
+    });
+    g += '</svg><div class="legend">' + series.map((s, k) => '<span><i style="background:' + LINE_COLORS[k % LINE_COLORS.length] + '"></i>' + esc(s.name) + '</span>').join('') + '</div></figure>';
+    return g;
+  }
+  function renderHistory() {
+    const hist = state.history || [];
+    if (!hist.length) return '<h2>工房の歩み</h2><p class="muted">まだ記録が無い。1週進めると、週の終わりに1行ずつ残る。</p>';
+    const rep = G.report(state);
+    // 節目は週ごとにまとめて番号を振る(線の上の印と、下の一覧が同じ番号)
+    const steps = [];
+    rep.steps.forEach((st) => {
+      const last = steps[steps.length - 1];
+      if (last && last.turn === st.turn) last.texts.push(st.text);
+      else steps.push({ turn: st.turn, texts: [st.text], n: steps.length + 1 });
+    });
+    const workers = D.WORKERS.filter((w) => hist.some((h) => h.skills[w.id] !== undefined));
+    let h = '<h2>工房の歩み<span class="muted">(' + hist.length + '週分)</span></h2>';
+    h += lineChart('銀貨', [{ name: '所持金', values: hist.map((x) => x.money) }], hist, steps);
+    h += lineChart('腕', workers.map((w) => ({ name: w.name, values: hist.map((x) => x.skills[w.id]) })), hist, steps);
+    h += lineChart('評判', [{ name: '領主の信頼', values: hist.map((x) => x.rep.lord) }, { name: '町の声', values: hist.map((x) => x.rep.town) }, { name: '外の評判', values: hist.map((x) => x.rep.outer) }], hist, steps);
+    h += '<ol class="steps">' + steps.map((st) => '<li value="' + st.n + '"><b>' + st.turn + '週目</b> ' + st.texts.map(esc).join('。') + '</li>').join('') + '</ol>';
+    h += '<h2>収支の帳面</h2><table class="ledger"><tr><th>項目</th><th>銀貨</th></tr>';
+    h += '<tr><td>はじめの所持金</td><td>' + rep.startMoney + '</td></tr>';
+    rep.lines.forEach((l) => { h += '<tr><td>' + esc(l.label) + '</td><td class="' + (l.amount < 0 ? 'bad' : 'good') + '">' + (l.amount > 0 ? '+' : '') + l.amount + '</td></tr>'; });
+    h += '<tr><th>入り / 出</th><th>+' + rep.income + ' / -' + rep.spend + '</th></tr><tr><th>いまの所持金</th><th>' + rep.money + '</th></tr></table>';
+    const r = rep.records;
+    const rec = [];
+    if (r.bestSale) rec.push('いちばん高く売れた品: ' + esc(r.bestSale.name) + '(' + r.bestSale.amount + '銀貨、' + r.bestSale.turn + '週目)');
+    if (r.bestWeekSales) rec.push('いちばん稼いだ週: ' + r.bestWeekSales.turn + '週目(売上と依頼で' + r.bestWeekSales.amount + '銀貨)');
+    if (r.bestMoney) rec.push('いちばん持っていた銀貨: ' + r.bestMoney.amount + '(' + r.bestMoney.turn + '週目)');
+    if (rec.length) h += '<p>' + rec.join('<br>') + '</p>';
+    // 相手ごとのお金(裏帳簿。作者「どの所属にどれだけお金落としたまたはもらったかは裏でみえるように」)
+    if (rep.parties.length) {
+      h += '<details class="box"' + openAttr('parties') + '><summary>裏帳簿(相手ごとのお金)</summary><table class="ledger"><tr><th>相手</th><th>もらった</th><th>払った</th></tr>';
+      rep.parties.forEach((p) => { h += '<tr><td>' + esc(p.name) + '</td><td class="good">' + (p.got ? '+' + p.got : '') + '</td><td class="bad">' + (p.paid ? '-' + p.paid : '') + '</td></tr>'; });
+      h += '</table><p class="muted">税と給料は領主。素材・お菓子・店の品は町の店にまとめた(仮)</p></details>';
+    }
+    h += '<div class="row"><button data-act="history-csv">記録をCSVで保存</button><span class="muted">週ごとの1行(お金の出入り・腕・採取・作った数・評判・節目)。表計算で開ける</span></div>';
+    return h;
+  }
+  function downloadText(name, text) {
+    if (typeof document === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined' || !URL.createObjectURL) { flash = 'この画面では保存できない'; return; }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 0);
+  }
+
   function renderEnd() {
     const st = state.stats;
     const names = st.names.slice().sort((a, b) => b.length - a.length).slice(0, 5);
@@ -815,6 +948,7 @@
     h += '<p>お題「' + esc(D.QUEST.title) + '」は' + (state.quest.done ? '果たした(' + esc(D.QUEST.routes[state.quest.doneRoute].name) + ')' : '果たせなかった') + '</p>';
     h += '<p>評判 領主' + state.rep.lord + '・町' + state.rep.town + '・外' + state.rep.outer + '。物納は' + (state.lord.done ? '果たした' : '揃わなかった') + '。南の森は' + state.forest.reached + '階まで</p>';
     h += '<p><b>長い名前の品</b><br>' + names.map(esc).join('<br>') + '</p>';
+    h += '<p>「歩み」のタブに、収支の帳面と工房の歩み(週ごとの線と節目)がある。</p>';
     h += '<p class="muted">また作りたくなったら、領主の館の「はじめから」。</p></section>';
     return h;
   }
@@ -828,6 +962,7 @@
     if (auto && !AUTO_OK.includes(act)) return;
     if (act !== 'reset') resetArmed = false;
     if (act === 'end') {
+      sinceTurn = null;
       sellOnStart();
       advance(true);
       const why = stopReason();
@@ -842,8 +977,14 @@
     } else if (act === 'accept') {
       flash = G.acceptRequest(state, el.dataset.r) || '受けた。倉のポイントで「作って納める」';
       save();
+    } else if (act === 'plan-order') {
+      flash = G.setSmithOrder(state, el.dataset.w, el.dataset.o) || '';
+      save();
+    } else if (act === 'plan-now') {
+      flash = G.applyNextNow(state, el.dataset.w) || '新しい計画に替えた。作り途中は捨てた';
+      save();
     } else if (act === 'plan-count') {
-      const a = Object.assign({}, state.smithPlan[el.dataset.w] || {});
+      const a = Object.assign({}, G.planDraft(state, el.dataset.w).alloc);
       a[el.dataset.t] = Math.max(0, (a[el.dataset.t] || 0) + Number(el.dataset.d));
       flash = G.setSmithPlan(state, el.dataset.w, a) || '';
       save();
@@ -880,6 +1021,8 @@
     } else if (act === 'pause') {
       stopAuto();
       flash = '止めた。工房で役割を変えたり、次の仕事を予約したりできる';
+    } else if (act === 'history-csv') {
+      downloadText('kobo-history.csv', '\uFEFF' + G.historyCsv(state));
     } else if (act === 'tab') {
       tab = el.dataset.tab;
       newTabs.delete(tab);
@@ -889,6 +1032,10 @@
     } else if (act === 'quest-deliver') {
       const r = G.deliverQuest(state);
       if (r.error) flash = r.error;
+      save();
+    } else if (act === 'guild-study') {
+      const r = G.askGuildStudy(state);
+      flash = r.error || 'ギルドに調べを頼んだ。' + D.QUEST_STUDY.guildWeeks + '週で1つ分かる';
       save();
     } else if (act === 'rumor') {
       const r = G.hearRumor(state);
@@ -934,7 +1081,7 @@
       resetArmed = false;
       stopAuto();
       state = G.newGame();
-      draft.master = null; draft.kuro = null;
+      clearDrafts();
       showResult = false; tab = 'workshop'; newTabs.clear();
       shown = null;
       save();
@@ -943,6 +1090,8 @@
   });
 
   app.addEventListener('toggle', (e) => {
+    const ck = e.target && e.target.dataset && e.target.dataset.closeKey;
+    if (ck) { if (e.target.open) closedPanels.delete(ck); else closedPanels.add(ck); return; }
     const key = e.target && e.target.dataset && e.target.dataset.key;
     if (!key) return;
     if (e.target.open) openPanels.add(key); else openPanels.delete(key);
@@ -996,6 +1145,8 @@
       p.until = value;
     } else if (act === 'lot') {
       p.lotId = Number(value);
+    } else if (act === 'place') {
+      p.place = value;
     } else if (act === 'mat') {
       p.mats = G.planMats(p);
       p.mats[Number(i)] = value || null;
@@ -1006,7 +1157,7 @@
   }
 
   if (hot && hot.ready) {
-    hot.ready((d) => { if (d && d.version === 4 && !load()) state = d; render(); });
+    hot.ready((d) => { if (d && d.version === 5 && !load()) state = d; render(); });
   }
   render();
 })();

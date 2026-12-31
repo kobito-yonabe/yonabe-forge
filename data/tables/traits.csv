@@ -1,0 +1,14 @@
+id,name,te,adj,kind,home,carry,fight,noun,rarity,note
+sturdy,丈夫,丈夫で,丈夫な,good,1,1,2,,normal,
+light,軽い,軽くて,軽い,good,0,2,1,,normal,
+warm,温かい,温かくて,温かい,good,2,2,0,,normal,
+fireproof,火に強い,火に強くて,火に強い,good,2,1,1,,normal,
+flame,焔,焔をまとって,焔の,good,1,0,3,yes,rare,
+packed,ぎっしり詰まった,ぎっしり詰まって,ぎっしり詰まった,mixed,2,-1,1,,normal,
+heavy,重い,重くて,重い,mixed,1,-2,0,,normal,
+flammable,よく燃える,よく燃えて,よく燃える,mixed,-1,-1,0,,normal,
+cheap,安い,安くて,安い,mixed,0,0,0,,normal,
+brittle,脆い,脆くて,脆い,bad,-2,-2,-2,,normal,
+drafty,隙間風が吹く,隙間風が吹いて,隙間風が吹く,bad,-2,-1,0,,normal,
+hungry,お腹が空く,お腹が空いて,お腹が空く,bad,-1,-1,-1,,normal,
+crest,紋章入り,紋章入りで,紋章入りの,good,1,1,2,yes,super,領主の品(高のポイントで作った物納・お題の品)にだけ付く

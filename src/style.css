@@ -160,3 +160,54 @@ button.mini { padding: 2px 8px; min-width: 32px; min-height: 32px; }
 /* クロのそわそわ(特別が近い時など) */
 .fidget { font-size: .85em; color: var(--accent, #a0522d); animation: fidget 1.2s ease-in-out infinite; }
 @keyframes fidget { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-1px); } 75% { transform: translateX(1px); } }
+
+/* イベント指示カード。絵の枠は絵が届いたら img になる */
+.card .art { background: #e8f4fb; border-radius: 8px; padding: 8px; text-align: center; margin: 6px 0; }
+.card .art img { max-width: 100%; height: auto; border-radius: 6px; }
+.card .crowd { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; }
+.card .crowd .fig.kuro { width: 34px; height: 43px; }
+
+/* ターンの結果は畳める */
+details.result > summary { cursor: pointer; list-style: revert; }
+details.result > summary b { font-size: 16px; margin-right: 6px; }
+
+/* 個性のレア度 */
+details.traits { display: inline-block; }
+.trait { display: inline-block; border: 1px solid #cbbfa8; border-radius: 4px; padding: 0 4px; margin: 2px 3px 0 0; }
+.trait small { margin-left: 3px; color: #8a7a60; }
+.trait.r-rare { border-color: #b86b1e; }
+.trait.r-super { border-color: #7a3fb8; background: #f3ecfb; }
+.trait.r-treasure { border-color: #b8961e; background: #fbf6e2; }
+.trait.r-legend { border-color: #b83a1e; background: #fbeae2; }
+.fig.neiro { width: 68px; height: 85px; }
+/* 歩み: 週ごとの線と節目 */
+figure.chart { margin: 6px 0 10px; }
+figure.chart figcaption { font-size: 13px; font-weight: bold; }
+figure.chart svg { width: 100%; height: auto; max-width: 720px; display: block; overflow: visible; }
+figure.chart .axis { stroke: #cbbfa8; }
+figure.chart .tick { font-size: 10px; fill: #7b705f; }
+figure.chart .step { stroke: #a89878; stroke-dasharray: 3 3; }
+figure.chart .step-dot { fill: #ffd88a; stroke: #7a4b1e; }
+figure.chart .step-n { font-size: 9px; fill: #2b2620; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: #7b705f; }
+.legend i { display: inline-block; width: 12px; height: 3px; margin-right: 4px; vertical-align: middle; }
+ol.steps { font-size: 13px; padding-left: 22px; margin: 4px 0 10px; }
+table.ledger { max-width: 420px; }
+table.ledger td:first-child, table.ledger th:first-child { text-align: left; }
+/* スマホ(幅が狭い時): タブは2段の格子にして全部見えるように。箱と表は詰める(作者「スマホ版はタブの範囲が狭く情報がごちゃっとしてる」) */
+@media (max-width: 600px) {
+  body { font-size: 14px; }
+  #app { padding: 4px 4px 84px; }
+  .top { padding: 4px 8px; gap: 2px 10px; font-size: 13px; }
+  .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; overflow: visible; }
+  .tab { min-height: 40px; padding: 4px 2px; font-size: 13px; border-radius: 6px; border-bottom: 1px solid #a89878; }
+  .tab.on { border-color: #7a4b1e; box-shadow: inset 0 -3px 0 #7a4b1e; }
+  .tabs + .box { border-top-left-radius: 6px; margin-top: 4px; }
+  .badge { margin-left: 2px; padding: 0 4px; font-size: 11px; }
+  .box { padding: 6px 7px; }
+  .worker { padding: 5px 6px; }
+  h2 { font-size: 14px; }
+  table.lines, table.ledger { display: block; overflow-x: auto; white-space: nowrap; }
+  .bar { gap: 6px; padding: 6px; }
+  .bar .main { font-size: 15px; padding: 8px 12px; }
+}

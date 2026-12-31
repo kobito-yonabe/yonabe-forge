@@ -7,6 +7,11 @@
   // クロの見た目は クロの設定: 銀白の髪、尖った耳、透けた羽、丸眼鏡、青緑のベスト、赤茶のエプロン、歯車のペンダント、腰の工具入れ、金槌。
   // 小人なので、工房主より小さく描く。動く所には class を付けて、CSS で動かす(arm=金槌の腕、wing=羽、eye=まばたき、snack=お菓子)。
   function figure(kind) {
+    // ねいろは絵が来るまで、名前の札だけ(キャラクターの絵はねいろ・絵の係)
+    if (kind === 'neiro') {
+      return '<svg class="fig neiro" viewBox="0 0 80 100" aria-hidden="true"><rect x="14" y="30" width="52" height="56" rx="10" fill="#efe6f5" stroke="#a48cb8" stroke-dasharray="4 3"/>' +
+        '<text x="40" y="62" text-anchor="middle" font-size="13" fill="#6a5580">ねいろ</text><text x="40" y="78" text-anchor="middle" font-size="9" fill="#8a7a9a">絵は後で</text></svg>';
+    }
     if (kind === 'master') {
       return '<svg class="fig master" viewBox="0 0 80 100" aria-hidden="true">' +
         // 足と靴
@@ -81,10 +86,11 @@
     copy: () => '素材を複製している',
     gather: () => '町はずれで採取している',
     research: () => '古い本を読んでいる',
-    rest: () => '休んでいる',
+    rest: (p, D) => (p.place && p.place !== 'home' && D.VACATIONS && D.VACATIONS[p.place] ? D.VACATIONS[p.place].name.replace('旅行: ', '旅行中(') + (p.place === 'sea' || p.place === 'spa' ? ')' : '') : '休んでいる'),
   };
   // 動きの種類: hammer=とんかん、split=ポンと分裂、sparkle=きらっと増える、walk=出かける、read=本、sleep=休む、wobble=でたらめ
   function motionOf(plan, copyScene, kind) {
+    if (plan && !plan.resting && plan.action === 'rest' && (plan.place === 'forest' || plan.place === 'town')) return 'walk'; // 探索は出かける
     if (!plan || plan.resting || plan.action === 'rest') return kind === 'kuro' ? 'snacking' : 'sleep'; // 作者「お菓子食べてるクロ可愛い」
     if (plan.action === 'copy') return copyScene === 0 ? 'split' : copyScene === 1 ? 'hammer' : 'sparkle';
     return { smith: 'hammer', chores: 'walk', craft: 'hammer', mass: 'hammer fast', recipe: 'hammer', random: 'wobble', gather: 'walk', research: 'read' }[plan.action] || 'sleep';

@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "test": "node --test",
-    "check": "node --check src/data.js && node --check src/game.js && node --check src/stage.js && node --check src/ui.js",
+    "check": "node scripts/build-tables.js --check && node --check src/tables.js && node --check src/data.js && node --check src/game.js && node --check src/stage.js && node --check src/ui.js",
     "sim": "node scripts/sim.js",
     "start": "python3 -m http.server 8000 --directory src"
   },

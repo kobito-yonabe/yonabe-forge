@@ -18,12 +18,12 @@ function quiet(s) {
 }
 const pay = D.ECONOMY.salary - D.ECONOMY.snackCost;
 
-test('試作の範囲の数(仕様書16章): 基本形6・素材5・特性12・14ターン', () => {
+test('試作の範囲の数(仕様書16章): 基本形6・素材5・特性13(紋章入りを足した)・28ターン(1ターン=1週)', () => {
   assert.deepStrictEqual(Object.keys(D.BASES).map((b) => D.BASES[b].name), ['剣', '鎧', '鍋', '外套', '煉瓦', '炉']);
   assert.strictEqual(Object.keys(D.MATERIALS).length, 5);
-  assert.strictEqual(Object.keys(D.TRAITS).length, 12);
-  assert.strictEqual(D.TOTAL_TURNS, 14);
-  assert.strictEqual(D.SEASONS.reduce((a, s) => a + s.turns, 0), 14);
+  assert.strictEqual(Object.keys(D.TRAITS).length, 13);
+  assert.strictEqual(D.TOTAL_TURNS, 28);
+  assert.strictEqual(D.SEASONS.reduce((a, s) => a + s.turns, 0), 28);
   assert.strictEqual(D.FOREST_FLOORS.length, 10);
 });
 
@@ -183,7 +183,7 @@ test('領主の物納: 普通以上の剣と鎧で達成し、報奨と信頼が
 test('掲示板: 受けられると報告が出て、階の記録が付く', () => {
   const s = openAll(G.newGame(3));
   assert.strictEqual(G.postBoard(s, 'deep'), null);
-  for (let i = 0; i < 6 && !s.log.some((l) => l.kind === 'report'); i++) G.endTurn(s);
+  for (let i = 0; i < 10 && !s.log.some((l) => l.kind === 'report'); i++) G.endTurn(s);
   const rep = s.log.find((l) => l.kind === 'report');
   if (rep) {
     assert.match(rep.text, /南の森 外周/);
@@ -195,7 +195,7 @@ test('掲示板: 受けられると報告が出て、階の記録が付く', () 
   }
 });
 
-test('14ターンで終わる。同じ種なら同じ結果になる', () => {
+test('28ターンで終わる。同じ種なら同じ結果になる', () => {
   const play = (seed) => {
     const s = G.newGame(seed);
     G.setPlan(s, 'master', { action: 'gather' });
@@ -205,7 +205,7 @@ test('14ターンで終わる。同じ種なら同じ結果になる', () => {
   };
   const a = play(5);
   const b = play(5);
-  assert.strictEqual(a.turn, 14);
+  assert.strictEqual(a.turn, 28);
   assert.strictEqual(a.over, true);
   assert.deepStrictEqual(a.items.map((x) => x.name), b.items.map((x) => x.name));
   assert.strictEqual(a.money, b.money);
@@ -235,14 +235,14 @@ test('出来ることが増える: 14ターンのうちに解放が何度も来�
 
 test('選ぶ場面: 選んだ効果が入る。選ばずに進めると最後の選択肢になる', () => {
   const s = quiet(G.newGame(7));
-  G.endTurn(s);
+  G.endTurn(s); G.endTurn(s);
   assert.strictEqual(s.choice, 'peddler');
   const money = s.money;
   assert.strictEqual(G.resolveChoice(s, 0), null);
   assert.strictEqual(s.money, money - 60);
   assert.strictEqual(s.choice, null);
   const t = quiet(G.newGame(7));
-  G.endTurn(t);
+  G.endTurn(t); G.endTurn(t);
   const iron = t.materials.iron;
   G.endTurn(t);
   assert.strictEqual(t.materials.iron, iron, '断ったことになる');
@@ -265,11 +265,17 @@ test('市場で売れるのは1ターンに決まった数まで', () => {
   assert.ok(!G.sellItem(s, s.items[0].id).error, '次のターンはまた売れる');
 });
 
-test('名前に出す特性は3つまで。困った特性は必ず入る', () => {
-  const item = { base: 'sword', mats: ['iron'], traits: ['sturdy', 'light', 'heavy', 'flame', 'hungry'] };
-  assert.deepStrictEqual(G.nameTraits(item), ['sturdy', 'light', 'hungry']);
-  assert.deepStrictEqual(G.hiddenTraits(item), ['heavy', 'flame']);
-  assert.strictEqual(G.itemName(item), '鉄でできた、丈夫で軽くてお腹が空く剣');
+test('名前に出す特性は3つまで。レア度が高い順、同じなら品質(Lv)が高い順。4つ目からは詳細で', () => {
+  // 作者「名前は個性を全部出すよりレア度が高く、同じレア度の場合は品質が高いもの優先に３つまでつく、4つ目以降はアイテムの詳細見ないとわからない」
+  const item = { base: 'sword', mats: ['iron'], traits: ['sturdy', 'light', 'heavy', 'flame', 'hungry'], traitLv: { heavy: 3, hungry: 2 } };
+  assert.deepStrictEqual(G.nameTraits(item), ['heavy', 'flame', 'hungry'], '焔(上物)、重いLv3、お腹が空くLv2');
+  assert.deepStrictEqual(G.hiddenTraits(item), ['sturdy', 'light']);
+  assert.strictEqual(G.itemName(item), '鉄でできた、重くてお腹が空く焔の剣');
+  const lord = { base: 'sword', mats: ['iron'], traits: ['sturdy', 'light', 'warm', 'crest'] };
+  assert.strictEqual(G.traitRarity('crest').name, '逸品', '目利きの言葉: 並・上物・逸品・国宝級・伝説級');
+  assert.strictEqual(G.traitRarity('flame').name, '上物');
+  assert.strictEqual(G.traitRarity('sturdy').name, '並');
+  assert.ok(G.nameTraits(lord).includes('crest'), '逸品は必ず名前に出る');
 });
 
 test('季節で依頼が変わる: 春は鍋・煉瓦・炉、夏は剣・鎧・外套が出やすい', () => {
@@ -317,9 +323,12 @@ test('店の良い炉: 炉が作れるようになってから、1台だけ買�
   assert.ok(G.furnaceBonus(s) > 0);
 });
 
-test('お題: 2ターン目に届き、調べものでレシピ帳の分からない所が埋まる', () => {
+test('お題: 3ターン目に届き、調べものでレシピ帳の分からない所が埋まる', () => {
   const s = G.newGame(3);
   assert.strictEqual(s.quest.active, false);
+  G.endTurn(s);
+  assert.strictEqual(s.quest.active, false);
+  if (s.choice) G.resolveChoice(s, 1);
   G.endTurn(s);
   assert.strictEqual(s.quest.active, true);
   assert.strictEqual(G.setRoute(s, 'sneak'), null);
@@ -409,10 +418,10 @@ test('調べもの: 難しさは3段階。サイコロをためて届いたら�
   // 噂などで先に分かったら、たまった分を持って次の所へ
   const pts = st.pts;
   s.quest.known.push('how:fireSword');
-  s.quest.study.pts = 7;
+  s.quest.study.pts = 13;
   G.endTurn(s);
   assert.ok(!s.quest.study.piece || s.quest.study.piece !== 'how:fireSword');
-  assert.ok(s.quest.known.length >= 2, '持ち越した7点で次の所が分かる');
+  assert.ok(s.quest.known.length >= 2, '持ち越した13点で次の所が分かる(ふつうは12)');
   assert.ok(pts > 0);
 });
 
@@ -497,7 +506,7 @@ test('前の保存(お題なし)も読める', () => {
   const s = G.newGame(1);
   delete s.quest;
   G.migrate(s);
-  G.endTurn(s);
+  G.endTurn(s); G.endTurn(s);
   assert.strictEqual(s.quest.active, true);
 });
 
@@ -529,7 +538,7 @@ test('素材の個性: その物に良い個性の素材から使い、困る個
   assert.strictEqual(s.materials.iron, 0);
 });
 
-test('クロの素材の複製: 同じ個性の素材がもう1つ増え、お菓子代がかかる', () => {
+test('クロの素材の複製: 2週で同じ個性の素材がもう1つ増え、お菓子代がかかる', () => {
   const s = openAll(G.newGame(14));
   const lot = G.addLot(s, 'fur', ['packed']);
   assert.ok(G.setPlan(s, 'master', { action: 'copy', lotId: lot.id }), '工房主はできない');
@@ -537,9 +546,12 @@ test('クロの素材の複製: 同じ個性の素材がもう1つ増え、お�
   const money = s.money;
   const furs = s.materials.fur;
   G.endTurn(s);
+  assert.strictEqual(s.lots.filter((l) => l.mat === 'fur' && l.extra[0] === 'packed').length, 1, '1週目は途中');
+  assert.ok(s.log.some((l) => l.text.includes('複製の途中(1/2)')));
+  G.endTurn(s);
   assert.strictEqual(s.lots.filter((l) => l.mat === 'fur' && l.extra[0] === 'packed').length, 2);
   assert.strictEqual(s.materials.fur, furs + 1);
-  assert.strictEqual(s.money, money - D.COPY_COST + pay);
+  assert.strictEqual(s.money, money - D.COPY_COST + pay * 2);
 });
 
 test('役割: 疲れたら休んで、元気が戻ると同じ役割に戻る', () => {
@@ -548,7 +560,7 @@ test('役割: 疲れたら休んで、元気が戻ると同じ役割に戻る', 
   G.setPlan(s, 'master', { action: 'craft', base: 'pot', until: 'cycle' });
   let rested = false;
   let back = false;
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 26; i++) {
     G.endTurn(s);
     if (s.plans.master.resting) rested = true;
     if (rested && !s.plans.master.resting) back = true;
@@ -706,7 +718,7 @@ test('素材の複製: 場面の文はいくつかの中からどれか1つ', ()
     s.money = 9999;
     const lot = G.addLot(s, 'iron', ['light']);
     G.setPlan(s, 'kuro', { action: 'copy', lotId: lot.id });
-    G.endTurn(s);
+    G.endTurn(s); G.endTurn(s);
     const log = s.log.find((l) => l.kind === 'copy');
     assert.ok(log, '複製の場面が出る');
     seen.add(D.COPY_SCENES.findIndex((t) => log.text.startsWith(t.replace('{x}', G.lotName(lot)))));
@@ -730,7 +742,7 @@ test('掲示板: 受けきれない数が並ぶ。受けなかった依頼は減
   assert.strictEqual(s.rep.town, town, '受けなかった依頼では町の声は下がらない');
 });
 
-test('掲示板: 受けられるのは3件まで。期日は受けてから数え、緊急は2ターン', () => {
+test('掲示板: 受けられるのは3件まで。期日は受けてから数え、緊急は4週(1ヶ月)', () => {
   const s = openAll(G.newGame(65));
   s.requests = [];
   s.offers = [
@@ -743,7 +755,7 @@ test('掲示板: 受けられるのは3件まで。期日は受けてから数�
   assert.strictEqual(G.acceptRequest(s, 'kid'), null);
   assert.strictEqual(s.requests[0].due, 3 + D.REQUEST_DEADLINE - 1);
   assert.strictEqual(G.acceptRequest(s, 'inn-pot'), null);
-  assert.strictEqual(s.requests[1].due, 3 + 1, '緊急は2ターン(3と4ターン目)');
+  assert.strictEqual(s.requests[1].due, 3 + 3, '緊急は4週(3〜6ターン目)');
   assert.strictEqual(G.acceptRequest(s, 'carpenter'), null);
   assert.match(G.acceptRequest(s, 'rookie'), /3件まで/);
 });
@@ -770,31 +782,36 @@ function pool(s, lots) { s.pool = lots.map((l) => Object.assign({ turn: 1 }, l))
 test('鍛冶の計画: 季節の初めに段階ごとの枠を決め、鍛冶の役割で毎ターン倉に貯まる(作りはしない)', () => {
   const s = quiet(G.newGame(61));
   const master = G.getWorker(s, 'master');
-  assert.strictEqual(G.smithCap(s, master), 9, '腕×3(作者「腕✖3くらい」)');
+  assert.strictEqual(G.smithCap(s, master), 4.5, '1週に腕×1.5(半月で腕×3。作者「腕✖3くらい」「一月単位で見るとあまり変わらない」)');
   assert.deepStrictEqual(s.smithPlan.master, { low: 3, normal: 2 });
   assert.deepStrictEqual(s.smithPlan.kuro, { low: 3 });
   assert.strictEqual(G.poolValue(s), 10, '始めから倉に10(作者「開始時点で鍛治ポイントは10くらい」)');
-  assert.match(G.setSmithPlan(s, 'master', { normal: 4 }), /9ポイントまで/);
+  assert.match(G.setSmithPlan(s, 'master', { normal: 4 }), /9ポイントまで\(2週で打てる分\)/, '1回りの上限は2週で打てる分=腕×3(作者「腕の上限を超えて設定できてしまう」)');
   assert.strictEqual(G.setSmithPlan(s, 'master', { low: 3, normal: 2 }), null);
   s.plans.master = { action: 'smith', until: 'cycle' };
   s.plans.kuro = { action: 'smith', until: 'cycle' };
   const items = s.items.length;
   G.endTurn(s);
   assert.strictEqual(s.items.length, items, '鍛冶では作らない');
-  assert.strictEqual(G.poolCount(s, 'low'), 4 + 6, '始めの低4に、1ターンで低6');
-  assert.strictEqual(G.poolCount(s, 'normal'), 2 + 2, '始めの普2に、普2');
-  assert.ok(s.pool.some((l) => l.owner === 'kuro' && l.n === 3), '誰が貯めたか残る');
-  assert.strictEqual(s.turn, 2);
-  assert.strictEqual(G.planEditable(s), true, '2ターン目は領主のお題が来たので見直せる');
-  s.turn = 4;
-  assert.match(G.setSmithPlan(s, 'master', { low: 15 }), /季節の初め\(7ターン目\)/, '季節の途中は変えられない');
+  assert.strictEqual(G.poolCount(s, 'normal'), 2 + 1, '始めの普2に、高い方から普1(3)。残り1.5は次の普の途中');
+  assert.strictEqual(G.poolCount(s, 'low'), 4 + 1, '始めの低4に、クロの1.5で低1');
+  assert.strictEqual(s.smithProg.master, 4.5);
+  G.endTurn(s);
+  assert.strictEqual(G.poolCount(s, 'normal'), 2 + 2, '2週で計画1回り(普2・低3)');
+  assert.strictEqual(G.poolCount(s, 'low'), 4 + 3 + 3, '工房主の低3とクロの低3');
+  assert.ok(s.pool.some((l) => l.owner === 'kuro'), '誰が貯めたか残る');
+  assert.strictEqual(s.turn, 3);
+  s.turn = 2;
+  s.planOpen = false;
+  assert.strictEqual(G.planEditable(s), false, '見直しの印が無い時');
+  assert.match(G.setSmithPlan(s, 'master', { low: 15 }), /季節が変わった時か腕が上がった時\(次の季節は13ターン目\)/, '印が無い時は変えられない');
   master.mood = 20;
-  assert.strictEqual(G.smithPoints(s, master), 5, '疲れていると貯まる分が減る');
+  assert.strictEqual(G.smithPoints(s, master), 2, '疲れていると貯まる分が減る(4.5の6割)');
 });
 
 test('倉: 上限を超えた分はあふれて消え、クロが言う', () => {
   const s = quiet(G.newGame(70));
-  pool(s, [{ owner: 'master', tier: 'normal', n: 19 }]); // 57
+  pool(s, [{ owner: 'master', tier: 'normal', n: 20 }]); // 60
   s.plans.master = { action: 'smith', until: 'cycle' };
   G.endTurn(s);
   assert.ok(G.poolValue(s) <= D.SMITH.poolCap);
@@ -843,8 +860,8 @@ test('特別: クロの腕が上がると開き、二人がかりで専念する
   s.money = 9999;
   assert.match(G.setJoint(s, true), /まだ作れない/);
   G.getWorker(s, 'kuro').exp = 15; // 腕4
-  G.getWorker(s, 'master').exp = 8; // 腕4 = 12
-  assert.strictEqual(G.smithCap(s, G.getWorker(s, 'kuro')), 10, 'クロは一人だと10が限度');
+  G.getWorker(s, 'master').exp = 8; // 腕4 = 1週に6
+  assert.strictEqual(G.smithCap(s, G.getWorker(s, 'kuro')), 5, 'クロは一人だと半月で10が限度(1週で5)');
   assert.strictEqual(G.setJoint(s, true), null);
   s.plans.master = { action: 'smith', until: 'cycle' };
   s.plans.kuro = { action: 'rest', until: 'full' };
@@ -852,7 +869,10 @@ test('特別: クロの腕が上がると開き、二人がかりで専念する
   assert.strictEqual(G.poolCount(s, 'special'), 0, '一人では特別は貯まらない');
   s.turn = 7; // 夏の初め
   s.plans.kuro = { action: 'smith', until: 'cycle' };
-  G.endTurn(s); // 工房主12 + クロ10 = 22 → 特別1、残り2
+  G.endTurn(s); // 工房主6 + クロ5 = 11
+  assert.strictEqual(G.poolCount(s, 'special'), 0);
+  G.getWorker(s, 'master').mood = 100; G.getWorker(s, 'kuro').mood = 100;
+  G.endTurn(s); // 22 → 特別1、残り2
   assert.strictEqual(G.poolCount(s, 'special'), 1);
   assert.ok(s.pool.some((l) => l.tier === 'special' && l.owner === 'both'));
   assert.ok(s.fidget && s.log.some((l) => l.text.startsWith('クロ: ') && l.text.includes('特別')), 'クロがそわそわ');
@@ -919,18 +939,18 @@ test('家事: 部屋がきれいだと、体力の減りが少なくなる', () 
   s.home = 100;
   const before = k.mood;
   G.endTurn(s);
-  assert.strictEqual(before - k.mood, 5, '採取の-10が半分');
+  assert.strictEqual(before - k.mood, 2, '採取の-5が半分(-2.5を丸めて-2)');
 });
 
 test('腕が低い時にしか起きない出来事: 工房主の腕が上がっていると来ない', () => {
   const a = quiet(G.newGame(71));
-  a.turn = 3; a.choice = null;
+  a.turn = 6; a.choice = null;
   G.endTurn(a);
   assert.strictEqual(a.choice, 'apprentice');
   G.resolveChoice(a, 0);
   assert.ok(G.getWorker(a, 'master').exp >= 2);
   const b = quiet(G.newGame(71));
-  b.turn = 3; b.choice = null;
+  b.turn = 6; b.choice = null;
   G.getWorker(b, 'master').exp = 40;
   G.endTurn(b);
   assert.strictEqual(b.choice, null);
@@ -965,17 +985,64 @@ test('品質の数: 鍛冶の品は段階の中で、腕と足したポイント
   assert.strictEqual(c.score, 42);
 });
 
-test('腕が上がったターンは、鍛冶の計画を見直せる', () => {
+test('腕が上がると見直しの印が立ち、計画を変えるまで残る。変えたらそのターンの終わりに倒れる', () => {
   const s = quiet(G.newGame(74));
+  s.planOpen = false;
   s.turn = 4;
   G.getWorker(s, 'master').exp = 8; // 腕4へ
   G.endTurn(s);
   assert.strictEqual(s.turn, 5);
   assert.strictEqual(G.planEditable(s), true);
   assert.ok(s.log.some((l) => l.text.includes('工房主の腕が4に上がった')));
+  G.endTurn(s);
+  G.endTurn(s);
+  assert.strictEqual(G.planEditable(s), true, '変えないうちは、何ターンたっても残る(作者「タイミング逃すと変えるタイミングがない」)');
   assert.strictEqual(G.setSmithPlan(s, 'master', { normal: 4 }), null, '腕4なら12まで');
+  assert.strictEqual(G.setSmithPlan(s, 'master', { normal: 3, low: 3 }), null, '同じターンなら何度でも変えられる');
   G.endTurn(s);
   assert.strictEqual(G.planEditable(s), false);
+});
+
+test('季節が変わると見直しの印が立つ', () => {
+  const s = quiet(G.newGame(75));
+  s.planOpen = false;
+  s.turn = D.SEASONS[0].turns;
+  G.endTurn(s);
+  assert.strictEqual(G.seasonOf(s.turn).name, '夏');
+  assert.strictEqual(G.planEditable(s), true);
+  assert.match(s.planWhy, /夏になった/);
+});
+
+test('役割が無くて休んでいる人は、体力が満ちても毎ターン止めない', () => {
+  const s = quiet(G.newGame(76));
+  const w = G.getWorker(s, 'kuro');
+  w.mood = 100;
+  s.plans.kuro = { action: 'smith', until: 'count1', progress: 0 };
+  G.endTurn(s);
+  assert.strictEqual(s.roleEnded.length + s.log.filter((l) => l.text.includes('クロの役割が終わった')).length > 0, true);
+  const ended = () => s.log.filter((l) => l.text.includes('クロの役割が終わった')).length;
+  const before = ended();
+  for (let i = 0; i < 4; i++) G.endTurn(s);
+  assert.strictEqual(ended(), before, '体力が満ちたで、何度も終わらない');
+});
+
+test('旅行は全員で行き、費用は1人ずつ。帰ったら前の仕事に戻る', () => {
+  const s = quiet(G.newGame(77));
+  s.turn = 10;
+  G.checkJoins(s);
+  s.plans.kuro = { action: 'smith', until: 'cycle', progress: 0 };
+  s.plans.neiro = { action: 'gather', until: 'cycle', progress: 0 };
+  s.workers.forEach((w) => { w.mood = 60; });
+  const money = s.money;
+  assert.strictEqual(G.setPlan(s, 'master', { action: 'rest', place: 'spa' }), null);
+  assert.ok(['kuro', 'neiro'].every((id) => s.plans[id].place === 'spa'));
+  G.endTurn(s);
+  const spent = -(s.history[s.history.length - 1].flow.rest || 0);
+  assert.strictEqual(spent, D.VACATIONS.spa.cost * 3, '3人分');
+  for (let i = 0; i < 4 && s.plans.neiro.action === 'rest'; i++) G.endTurn(s);
+  assert.strictEqual(s.plans.neiro.action, 'gather', 'ねいろは採取に戻る');
+  assert.strictEqual(s.plans.kuro.action, 'smith', 'クロは鍛冶に戻る');
+  assert.ok(s.money < money);
 });
 
 test('素材を選んで作れる', () => {
@@ -984,4 +1051,330 @@ test('素材を選んで作れる', () => {
   s.pool = [{ owner: 'master', tier: 'low', n: 2, turn: 1 }];
   const r = G.makeItems(s, { base: 'pot', tier: 'low', count: 1, mats: ['iron', 'wood'] });
   assert.deepStrictEqual(r.items[0].mats, ['iron', 'wood']);
+});
+
+test('鍛冶の計画: 腕を超える計画は何週かで1回り。順を選べ、ほかの役割の間も進みは残り、余った腕は次の回りへ', () => {
+  const s = quiet(G.newGame(83));
+  s.pool = [];
+  const master = G.getWorker(s, 'master');
+  master.exp = 24; // 腕6で1週に9
+  master.mood = 100;
+  // 作者「高いものから作る、低い方から作るを選べて、前半やって、調べ物しばらくやって、その後後半やる」
+  assert.strictEqual(G.setSmithPlan(s, 'master', { low: 3, normal: 4 }), null, '15は腕の9を超えてもよい');
+  assert.strictEqual(G.setSmithOrder(s, 'master', 'low'), null);
+  assert.deepStrictEqual(G.planSeq(s, 'master'), ['low', 'low', 'low', 'normal', 'normal', 'normal', 'normal']);
+  s.plans.master = { action: 'smith', until: 'cycle' };
+  s.plans.kuro = { action: 'rest', until: 'cycle' };
+  G.endTurn(s);
+  assert.strictEqual(G.poolCount(s, 'low'), 3, '低い方から: 1週目に低3と');
+  assert.strictEqual(G.poolCount(s, 'normal'), 2, '普2(9まで)');
+  assert.strictEqual(s.smithProg.master, 9);
+  s.plans.master = { action: 'research', until: 'cycle' };
+  G.endTurn(s);
+  assert.strictEqual(s.smithProg.master, 9, '調べものの間も進みは残る');
+  s.plans.master = { action: 'smith', until: 'cycle' };
+  master.mood = 100;
+  G.endTurn(s);
+  assert.strictEqual(G.poolCount(s, 'normal'), 4, '戻ると続きから: 残りの普2');
+  assert.strictEqual(G.poolCount(s, 'low'), 6, '余った腕3は次の回りの頭(低3)へ(作者「ゲーマーのストレスになりそう」)');
+  assert.strictEqual(s.smithProg.master, 3);
+});
+
+test('鍛冶の計画: 打っている途中に変えると次の回りから。今すぐにすると作り途中は捨てる', () => {
+  const s = quiet(G.newGame(85));
+  s.pool = [];
+  const master = G.getWorker(s, 'master');
+  master.exp = 24; // 腕6で1週に9
+  master.mood = 100;
+  assert.strictEqual(G.setSmithPlan(s, 'master', { low: 3, normal: 4 }), null);
+  s.smithProg.master = 6;
+  s.turn = 13; // 夏の初め
+  // 作者「計画を変更する場合は次の作業から採用すると、作り途中は破棄して今すぐ新しい計画に取り掛かるが選べる方が良い」
+  assert.strictEqual(G.setSmithPlan(s, 'master', { low: 6, normal: 3 }), null);
+  assert.deepStrictEqual(s.smithPlan.master, { low: 3, normal: 4 }, '今の回りはそのまま');
+  assert.deepStrictEqual(s.smithNext.master.alloc, { low: 6, normal: 3 }, '次の回りから');
+  assert.strictEqual(s.smithProg.master, 6);
+  assert.strictEqual(G.setSmithOrder(s, 'master', 'low'), null);
+  assert.strictEqual(s.smithNext.master.order, 'low', '順も次の回りから');
+  s.plans.master = { action: 'smith', until: 'cycle' };
+  s.plans.kuro = { action: 'rest', until: 'cycle' };
+  G.endTurn(s);
+  assert.deepStrictEqual(s.smithPlan.master, { low: 6, normal: 3 }, '回りの切れ目で入れ替わる');
+  assert.strictEqual(s.smithNext.master, null);
+  assert.strictEqual(s.smithProg.master, 0 + 9 - 9, '残り9で前の回りを打ち終え、新しい計画は頭から');
+  s.turn = 13;
+  s.smithProg.master = 5;
+  assert.strictEqual(G.setSmithPlan(s, 'master', { normal: 2 }), null);
+  assert.strictEqual(G.applyNextNow(s, 'master'), null);
+  assert.deepStrictEqual(s.smithPlan.master, { normal: 2 });
+  assert.strictEqual(s.smithProg.master, 0, '今すぐ替えると作り途中は捨てる');
+  assert.match(G.applyNextNow(s, 'master'), /ない/);
+  assert.strictEqual(G.setSmithPlan(s, 'master', { normal: 2 }), null);
+  assert.strictEqual(s.smithNext.master, null, '同じ計画なら何も変わらない');
+});
+
+test('鍛冶の計画: 最高(10)は1週で打ちきれなくても、続きを次の週に打てる', () => {
+  const s = quiet(G.newGame(84));
+  s.pool = [];
+  const master = G.getWorker(s, 'master');
+  master.exp = 24; // 腕6で最高が開く。1週に9
+  assert.strictEqual(G.smithCap(s, master), 9);
+  s.plans.master = { action: 'smith', until: 'cycle' };
+  s.plans.kuro = { action: 'rest', until: 'cycle' };
+  assert.strictEqual(G.setSmithPlan(s, 'master', { low: 5, best: 1 }), null);
+  assert.strictEqual(G.setSmithOrder(s, 'master', 'low'), null);
+  master.mood = 100;
+  G.endTurn(s);
+  assert.strictEqual(G.poolCount(s, 'low'), 5);
+  assert.strictEqual(G.poolCount(s, 'best'), 0, '最高はまだ途中');
+  const pr = G.smithProgress(s, 'master');
+  assert.deepStrictEqual([pr.tier, pr.part, pr.cost], ['best', 4, 10]);
+  assert.ok(s.log.some((l) => /最高は 4\/10/.test(l.text)));
+  master.mood = 100;
+  G.endTurn(s);
+  assert.strictEqual(G.poolCount(s, 'best'), 1, '次の週に続きを打って最高1');
+  assert.strictEqual(G.poolCount(s, 'low'), 8, '余った3は次の回りの低3へ');
+});
+
+test('選ぶ休み: 自宅・旅行(全員)・森・町。夏にクロが海へ旅行すると「群れのクロの海」が1回だけ起きる', () => {
+  // 作者「休むは自宅で休む(へとへとの場合はこれ)、工房占めて旅行(全員)、森を探索、町を探索みたいにして、休みながらなにかイベント起こせるとよい」
+  const s = quiet(G.newGame(86));
+  s.money = 500;
+  assert.strictEqual(G.placeOpen(s, 'sea'), false, '春は海に行けない');
+  assert.strictEqual(G.placeOpen(s, 'spa'), true);
+  assert.match(G.setPlan(s, 'kuro', { action: 'rest', place: 'moon' }), /知らない行き先/);
+  assert.strictEqual(G.setPlan(s, 'kuro', { action: 'rest', place: 'sea', until: 'full' }), null);
+  assert.strictEqual(s.plans.master.place, 'sea', '旅行は全員で行く');
+  G.getWorker(s, 'kuro').mood = 10;
+  G.endTurn(s);
+  assert.ok(s.log.some((l) => l.text.includes('旅行: 海は今の季節は行けない。自宅で休んだ')));
+  assert.strictEqual(s.choice, null);
+  s.turn = 13; // 夏の初め
+  s.choice = null;
+  G.setPlan(s, 'kuro', { action: 'rest', place: 'sea', until: 'full' });
+  G.getWorker(s, 'kuro').mood = 10;
+  G.getWorker(s, 'master').mood = 10;
+  const money = s.money;
+  G.endTurn(s);
+  assert.ok(s.log.some((l) => l.text.startsWith('クロ: 旅行: 海(工房は閉めた)(' + D.VACATIONS.sea.cost + '銀貨)')));
+  assert.ok(s.log.some((l) => l.text.startsWith('工房主: 旅行: 海')));
+  assert.strictEqual(s.choice, 'card:sea-kuro-crowd', 'カードは選ぶ場面として出る(自動はここで止まる)');
+  const c = G.choiceDef(s.choice);
+  assert.strictEqual(c.card.art.slot, 'sea-kuro-crowd');
+  const lots = s.lots.length;
+  assert.strictEqual(G.resolveChoice(s, 0), null);
+  assert.strictEqual(s.lots.length, lots + 1, '貝殻から珍しい素材');
+  assert.ok(s.money < money + 50);
+  G.setPlan(s, 'kuro', { action: 'rest', place: 'sea', until: 'full' });
+  G.getWorker(s, 'kuro').mood = 10;
+  G.endTurn(s);
+  assert.notStrictEqual(s.choice, 'card:sea-kuro-crowd', '1回だけ');
+});
+
+test('選ぶ休み: 森と町の探索は、休みは少なめで、たまに出来事が起きる。へとへとの休みは自宅', () => {
+  let forest = 0;
+  let town = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const s = quiet(G.newGame(seed));
+    s.money = 500;
+    G.setPlan(s, 'kuro', { action: 'rest', place: 'forest', until: 'full' });
+    G.setPlan(s, 'master', { action: 'rest', place: 'town', until: 'full' });
+    G.getWorker(s, 'kuro').mood = 10;
+    G.getWorker(s, 'master').mood = 10;
+    G.endTurn(s);
+    if (s.choice === 'card:forest-acorn-hut') forest++;
+    if (s.choice === 'card:town-street-rumor') town++;
+    if (seed === 1) assert.ok(G.getWorker(s, 'kuro').mood < 10 + 18, '探索は自宅より戻りが少ない');
+  }
+  assert.ok(forest > 0 && forest < 20, '森の出来事はたまに: ' + forest);
+  assert.ok(town > 0, '町の出来事も起きる: ' + town);
+  const t = quiet(G.newGame(90));
+  t.plans.kuro = { action: 'smith', until: 'cycle', resting: true };
+  G.endTurn(t);
+  assert.ok(t.log.some((l) => l.text.startsWith('クロ: 疲れたので、休んだ')), 'へとへとの時は自宅');
+});
+
+test('採取の腕: 拾った数で上がり、量と個性のLvが上がりやすくなる。個性のLvは品質の数に効く', () => {
+  // 作者「採取は採取レベル作りましょうか」「採取の量と質が変わる。素材の個性にもLvをつける 丈夫Lv1とか それが上がりやすくなる」
+  const w = { gatherExp: 0 };
+  assert.strictEqual(G.gatherLv(w), 1);
+  w.gatherExp = D.GATHER.expPerLv * 3;
+  assert.strictEqual(G.gatherLv(w), 4);
+  const s = openAll(G.newGame(91));
+  let lv2 = 0;
+  for (let i = 0; i < 200; i++) { const lot = G.gatherOne(s, 'iron', 6); if (lot && lot.lv >= 2) lv2++; }
+  let lv2low = 0;
+  for (let i = 0; i < 200; i++) { const lot = G.gatherOne(s, 'iron', 1); if (lot && lot.lv >= 2) lv2low++; }
+  assert.strictEqual(lv2low, 0, '腕1ではLv1だけ');
+  assert.ok(lv2 > 20, '腕6ならLv2以上がよく出る: ' + lv2);
+  const lot = G.addLot(s, 'stone', ['sturdy'], 3);
+  assert.match(G.lotName(lot), /\(Lv3\)/);
+  // 個性Lv3の良い個性で作ると、品質の数が上がる
+  const make = (lv) => {
+    const t = openAll(G.newGame(92));
+    t.money = 9999;
+    t.pool = [{ owner: 'master', tier: 'normal', n: 1, turn: 1 }];
+    t.materials.stone = 0; t.lots = [];
+    G.addLot(t, 'stone', ['warm'], lv);
+    return G.makeItems(t, { base: 'brick', tier: 'normal', count: 1, mats: ['stone', null], aim: 'warm' }).items[0];
+  };
+  assert.ok(make(3).score > make(1).score, 'Lv3の方が品質の数が高い');
+  const g = quiet(G.newGame(93));
+  G.setPlan(g, 'master', { action: 'gather', until: 'cycle' });
+  for (let i = 0; i < 6; i++) { G.getWorker(g, 'master').mood = 100; G.endTurn(g); }
+  assert.ok(G.getWorker(g, 'master').gatherExp > 0, '拾うと採取の経験が入る');
+});
+
+test('イベント指示カード: カードの形がそろっている(足したカードもここで確かめる)', () => {
+  D.EVENT_CARDS.forEach((c) => {
+    assert.ok(c.id && c.title, '名前');
+    assert.ok(c.when && (!c.when.place || D.VACATIONS[c.when.place]), c.id + ': 行き先がある');
+    assert.ok(c.art && c.art.slot, c.id + ': 絵の枠');
+    assert.ok(Array.isArray(c.lines) && c.lines.length, c.id + ': 文の枠');
+    assert.ok(c.choices.length >= 1 && c.choices.every((o) => o.label && o.effect), c.id + ': 選択肢');
+  });
+});
+
+test('難しさより下の段階では作れない: 剣は普以上。依頼も普以上で作る', () => {
+  // 作者「普通の品質のものも、低の鍛治ポイントで作れてしまい依頼はこなせる」
+  const s = openAll(G.newGame(87));
+  s.money = 9999;
+  s.pool = [{ owner: 'master', tier: 'low', n: 20, turn: 1 }];
+  assert.match(G.makeItems(s, { base: 'sword', tier: 'low', count: 1 }).error, /剣は普以上のポイントで作る/);
+  assert.strictEqual(G.makeItems(s, { base: 'pot', tier: 'low', count: 1 }).error, undefined, '鍋は低で作れる');
+  assert.strictEqual(G.minTierFor('sword', 'low'), 'normal');
+  assert.strictEqual(G.minTierFor('sword', 'good'), 'good');
+  assert.strictEqual(G.minTierFor('pot', undefined), 'low');
+});
+
+test('クロは経験を共有する: 工房主のポイントを使うと、クロにも経験が少し入る', () => {
+  const s = openAll(G.newGame(88));
+  s.money = 9999;
+  s.pool = [{ owner: 'master', tier: 'normal', n: 4, turn: 1 }];
+  const k = G.getWorker(s, 'kuro');
+  const before = k.exp;
+  G.makeItems(s, { base: 'sword', tier: 'normal', count: 4 });
+  assert.ok(Math.abs(k.exp - before - 4 * 3 * D.SMITH.expPerPoint * D.SMITH.kuroShare) < 1e-9);
+});
+
+test('領主の品(高のポイント)には、逸品の個性「紋章入り」が付く', () => {
+  const s = openAll(G.newGame(94));
+  s.money = 9999;
+  s.pool = [{ owner: 'master', tier: 'good', n: 2, turn: 1 }];
+  const r = G.makeItems(s, { base: 'sword', tier: 'good', count: 1 });
+  assert.strictEqual(r.error, undefined);
+  assert.ok(r.items[0].traits.includes('crest'));
+  assert.match(r.items[0].name, /紋章入り/);
+});
+
+test('素材の個性のLvは品物に残る', () => {
+  const s = openAll(G.newGame(95));
+  s.money = 9999;
+  s.pool = [{ owner: 'master', tier: 'normal', n: 1, turn: 1 }];
+  s.materials.stone = 0; s.lots = [];
+  G.addLot(s, 'stone', ['warm'], 2);
+  const it = G.makeItems(s, { base: 'brick', tier: 'normal', count: 1, mats: ['stone', null], aim: 'warm' }).items[0];
+  assert.ok(it.traits.includes('warm'), it.name);
+  assert.strictEqual(G.traitLvOf(it, 'warm'), 2);
+});
+
+test('ねいろのお手伝い: 途中から来て、家事と採取ができる。鍛冶はできない', () => {
+  // 作者「途中でねいろがお手伝いにくる。鍛冶はできないが家事と採取はできる」
+  const s = quiet(G.newGame(96));
+  assert.strictEqual(G.getWorker(s, 'neiro'), undefined, '最初はいない');
+  const join = D.WORKERS.find((w) => w.id === 'neiro').joinTurn;
+  while (s.turn < join) { if (s.choice) G.resolveChoice(s, 0); G.endTurn(s); }
+  assert.ok(G.getWorker(s, 'neiro'), join + 'ターン目に来る');
+  assert.ok(s.log.some((l) => l.text.startsWith('ねいろがお手伝いに来た')));
+  assert.match(G.setPlan(s, 'neiro', { action: 'smith' }), /鍛冶はできない/);
+  assert.strictEqual(G.setPlan(s, 'neiro', { action: 'chores', until: 'cycle' }), null);
+  const home = s.home;
+  if (s.choice) G.resolveChoice(s, 0);
+  G.endTurn(s);
+  assert.ok(s.log.some((l) => l.text.startsWith('ねいろ: 家事をした')));
+  assert.ok(s.home >= home - D.HOME.decay);
+});
+
+test('週ごとの記録: 1週1行、お金の出入りの合計が所持金と合う、CSVで書き出せる', () => {
+  const s = G.newGame(11);
+  for (let i = 0; i < D.TOTAL_TURNS; i++) {
+    if (s.choice) G.resolveChoice(s, 0);
+    G.endTurn(s);
+  }
+  assert.strictEqual(s.history.length, D.TOTAL_TURNS);
+  assert.deepStrictEqual(s.history.map((h) => h.turn), Array.from({ length: D.TOTAL_TURNS }, (_, i) => i + 1));
+  const r = G.report(s);
+  assert.strictEqual(r.startMoney + r.income - r.spend, s.money, '帳面の出入りと所持金が合わない');
+  assert.strictEqual(s.history[s.history.length - 1].money, s.money);
+  const csv = G.historyCsv(s).trim().split('\n');
+  assert.strictEqual(csv.length, D.TOTAL_TURNS + 1);
+  assert.match(csv[0], /^週,季節,所持金,入り,出,市場の売上/);
+  // ねいろが来た週は節目に残る。来たばかりの腕は「上がった」に数えない
+  const join = D.WORKERS.find((w) => w.id === 'neiro').joinTurn;
+  const marks = r.steps.filter((x) => x.turn === join).map((x) => x.text);
+  assert.ok(marks.includes('ねいろがお手伝いに来た'), marks.join(' / '));
+  assert.ok(!r.steps.some((x) => x.text.startsWith('ねいろの腕が')));
+});
+
+test('記録: いちばん高く売れた品が残る', () => {
+  const s = openAll(G.newGame(5));
+  const a = G.makeItem(s, 'pot', ['iron', 'wood'], [], 40);
+  const b = G.makeItem(s, 'sword', ['iron', 'wood'], [], 60);
+  s.items.push(a, b);
+  const ra = G.sellItem(s, a.id);
+  const rb = G.sellItem(s, b.id);
+  const best = Math.max(ra.price, rb.price);
+  assert.strictEqual(s.records.bestSale.amount, best);
+  assert.strictEqual(s.week.flow.sell, ra.price + rb.price);
+  assert.strictEqual(s.week.flow.tax, -(ra.tax + rb.tax));
+});
+
+test('相手ごとのお金: 給料と税は領主、売上は市場、素材は町の店。合計は帳面と合う', () => {
+  const s = openAll(G.newGame(12));
+  const a = G.makeItem(s, 'sword', ['iron', 'wood'], [], 60);
+  s.items.push(a);
+  const sold = G.sellItem(s, a.id);
+  G.buyMaterial(s, 'iron', 2);
+  G.endTurn(s);
+  const r = G.report(s);
+  const by = Object.fromEntries(r.parties.map((p) => [p.id, p]));
+  assert.strictEqual(by.market.got, sold.price);
+  assert.strictEqual(by.lord.got, G.salaryOf ? s.history[0].flow.salary : by.lord.got);
+  assert.strictEqual(by.lord.paid, sold.tax);
+  assert.strictEqual(by.shops.paid, D.MATERIALS.iron.price * 2 + D.ECONOMY.snackCost);
+  const got = r.parties.reduce((x, p) => x + p.got, 0);
+  const paid = r.parties.reduce((x, p) => x + p.paid, 0);
+  assert.strictEqual(D.ECONOMY.startMoney + got - paid, s.money);
+  assert.strictEqual(G.partyName('market'), '市場');
+  assert.strictEqual(G.partyOf('行商人'), 'peddler');
+});
+
+test('お題の情報: 何もしなくても週に5%ずつ分かる。調べた分は先に進んだまま', () => {
+  const s = quiet(G.newGame(31));
+  s.quest.active = true;
+  const all = G.questPieces(null).length;
+  for (let i = 0; i < 6; i++) G.naturalStudy(s);
+  assert.strictEqual(s.quest.known.length, Math.floor(6 * D.QUEST_STUDY.naturalRate * all + 1e-9), '6週で3割');
+  s.quest.known = G.questPieces(null).slice(0, 4); // 調べて4つ分かっていれば
+  G.naturalStudy(s);
+  assert.strictEqual(s.quest.known.length, 4, '自然の分が追いつくまでは増えない');
+  for (let i = 0; i < 20; i++) G.naturalStudy(s);
+  assert.strictEqual(s.quest.known.length, all, '20週でぜんぶ(直前には分かる)');
+});
+
+test('お題の情報: ギルドに頼むと、1依頼で1つ必ず分かる', () => {
+  const s = openAll(G.newGame(32));
+  s.quest.active = true;
+  s.workers.forEach((w) => { w.mood = 100; });
+  const money = s.money;
+  assert.ok(G.askGuildStudy(s).ok);
+  assert.ok(G.askGuildStudy(s).ok);
+  assert.strictEqual(s.money, money - D.QUEST_STUDY.guildFee * 2);
+  const before = s.quest.known.length;
+  const nat = Math.floor((D.QUEST_STUDY.naturalRate) * G.questPieces(null).length + 1e-9);
+  G.endTurn(s);
+  assert.strictEqual(s.quest.known.length >= before + 2, true, '2つ頼んで2つ');
+  assert.ok(s.log.some((l) => l.text.includes('ギルドの調べ')));
+  assert.ok(nat >= 0);
+  assert.strictEqual(G.report(s).parties.find((p) => p.id === 'guild').paid, D.QUEST_STUDY.guildFee * 2);
 });
