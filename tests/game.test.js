@@ -1039,7 +1039,7 @@ test('旅行は全員で行き、費用は1人ずつ。帰ったら前の仕事�
   G.endTurn(s);
   const spent = -(s.history[s.history.length - 1].flow.rest || 0);
   assert.strictEqual(spent, D.VACATIONS.spa.cost * 3, '3人分');
-  for (let i = 0; i < 4 && s.plans.neiro.action === 'rest'; i++) G.endTurn(s);
+  // 旅行は1回(1週)で帰る(作者 12/31「旅行は一回で止まるべき」)。体力が満ちていなくても帰る
   assert.strictEqual(s.plans.neiro.action, 'gather', 'ねいろは採取に戻る');
   assert.strictEqual(s.plans.kuro.action, 'smith', 'クロは鍛冶に戻る');
   assert.ok(s.money < money);
@@ -1377,4 +1377,75 @@ test('お題の情報: ギルドに頼むと、1依頼で1つ必ず分かる', (
   assert.ok(s.log.some((l) => l.text.includes('ギルドの調べ')));
   assert.ok(nat >= 0);
   assert.strictEqual(G.report(s).parties.find((p) => p.id === 'guild').paid, D.QUEST_STUDY.guildFee * 2);
+});
+
+test('領主の品が終わると、計画から高が外れて見直せる。倉の高は普として使える(12/31 遊んだ感想)', () => {
+  const s = openAll(G.newGame(91));
+  s.turn = 6;
+  s.smithPlan.master = { normal: 1, good: 2 };
+  s.pool = [{ owner: 'master', tier: 'good', n: 2, turn: 5 }];
+  s.planOpen = false; s.planWhy = null;
+  s.lord.done = true;
+  // 前の作り: 高が残ったままだと、計画の見直しがぜんぶ「高はまだ使えない」で止まっていた
+  assert.ok(G.closeLordTiers(s));
+  assert.deepStrictEqual(s.smithPlan.master, { normal: 1 });
+  assert.strictEqual(G.poolCount(s, 'good'), 0);
+  assert.strictEqual(G.poolCount(s, 'normal'), 2);
+  assert.strictEqual(G.planEditable(s), true, '計画を見直せる印が立つ');
+  assert.strictEqual(G.setSmithPlan(s, 'master', { normal: 2 }), null);
+  assert.match(G.setSmithPlan(s, 'master', { normal: 2, good: 1 }), /高はまだ使えない/, '閉じた段階を増やすのは止める');
+});
+
+test('閉じた段階が計画に残っていても、ほかの段階は直せる', () => {
+  const s = openAll(G.newGame(92));
+  s.smithPlan.master = { low: 1, good: 1 };
+  s.lord.failed = true; // 閉じたが、まだ外していない
+  s.planOpen = true;
+  assert.strictEqual(G.setSmithPlan(s, 'master', { low: 2, good: 1 }), null);
+  assert.deepStrictEqual(s.smithPlan.master, { low: 2 });
+});
+
+test('物納を果たすと、その場で高を外す', () => {
+  const s = openAll(G.newGame(93));
+  s.smithPlan.master = { good: 1 };
+  for (let i = 0; i < 4; i++) s.items.push(G.makeItem(s, 'sword', ['iron', 'wood'], [], 40), G.makeItem(s, 'armor', ['iron', 'fur'], [], 40));
+  assert.strictEqual(G.deliverLord(s, s.items.map((x) => x.id)).done, true);
+  assert.deepStrictEqual(s.smithPlan.master, {});
+  assert.ok(s.log.some((l) => l.text.includes('計画から高を外した')));
+});
+
+test('クロに任せても、倉に残す分には手を付けない(12/31 遊んだ感想)', () => {
+  const s = openAll(G.newGame(94));
+  s.money = 9999;
+  s.pool = [{ owner: 'master', tier: 'normal', n: 4, turn: 1 }];
+  s.offers = []; s.requests = [];
+  const def = D.TOWN_REQUESTS.find((r) => !r.tier || r.tier === 'normal');
+  s.requests.push({ id: def.id, due: s.turn + 5 });
+  const o = G.requestOrder(s, def.id);
+  assert.ok(o.count > 0 && o.count <= 4);
+  // 普を全部残すように言うと、作らない
+  assert.strictEqual(G.setKuroKeep(s, 'normal', 4), null);
+  s.pool = [{ owner: 'master', tier: o.tier, n: 4, turn: 1 }];
+  G.setKuroKeep(s, o.tier, 4);
+  G.kuroPick(s);
+  assert.strictEqual(G.poolCount(s, o.tier), 4, '残す分はそのまま');
+  // 残す分を0にすると、作る
+  G.setKuroKeep(s, o.tier, 0);
+  G.kuroPick(s);
+  assert.ok(G.poolCount(s, o.tier) < 4, '残す分が無ければ使う');
+});
+
+test('倉があふれそうな週の前に、クロが一言言う(1回だけ)', () => {
+  const s = quiet(G.newGame(95));
+  const master = G.getWorker(s, 'master');
+  s.smithPlan.master = { low: 10 };
+  s.plans.master = { action: 'smith', until: 'cycle', progress: 0 };
+  master.mood = 90;
+  s.pool = [{ owner: 'master', tier: 'low', n: D.SMITH.poolCap - 1, turn: 1 }];
+  G.endTurn(s);
+  const warns = () => s.log.filter((l) => l.text.includes('倉、来週あふれる')).length;
+  assert.strictEqual(warns(), 1);
+  assert.strictEqual(s.poolWarnAt, s.turn);
+  G.endTurn(s);
+  assert.strictEqual(warns(), 1, 'あふれそうなままなら、言い直さない');
 });

@@ -40,6 +40,7 @@
       nextLotId: 1,
       favorites: [], // お気に入りの素材(素材と個性の組み)
       settings: { autoDeliver: true, autoLord: true, autoSell: true, autoQuest: true, skipPriorityAsk: false, kuroPicks: false },
+      kuroKeep: {}, // クロに任せても倉に残す分(段階ごとの数。作者「最低どれだけ残すみたいな設定はしたい」12/31)
       board: [],
       forest: { reached: 0, floors: {} },
       facts: [],
@@ -266,6 +267,7 @@
     if (state.home === undefined) state.home = D.HOME.start;
     if (!state.lastSkills) state.lastSkills = { master: skillOf(getWorker(state, 'master')), kuro: skillOf(getWorker(state, 'kuro')) };
     if (state.settings && state.settings.kuroPicks === undefined) state.settings.kuroPicks = false;
+    if (!state.kuroKeep) state.kuroKeep = {};
     if (state.stats && state.stats.requestsDone === undefined) state.stats.requestsDone = 0;
     if (!state.held) state.held = { master: null, kuro: null };
     if (!state.outgoing) state.outgoing = [];
@@ -464,6 +466,7 @@
     if (!route) return { error: 'どちらかの行き方の品を全部作ってから' };
     q.done = true;
     q.doneRoute = route;
+    closeLordTiers(state);
     flow(state, 'lord', D.QUEST.reward, 'lord');
     mark(state, 'quest', 'お題「' + D.QUEST.title + '」を果たした');
     state.rep.lord = clamp(state.rep.lord + 10);
@@ -1131,6 +1134,27 @@
     state.planOpen = true;
   }
   function planEditable(state) { return !!state.planOpen; }
+  // 領主の品(物納・お題)が終わったら、計画から高を外し、倉の高は普に直す(仮)。計画を見直せる印を立てる
+  // 作者「領主の目的を達成すると高の計画が立てられなくなる影響か、主の計画見直しが行えなくなる」(12/31)
+  function closeLordTiers(state) {
+    if (lordWorkOpen(state)) return false;
+    const lordTiers = D.TIERS.filter((t) => t.lordOnly).map((t) => t.id);
+    let planned = 0;
+    ['master', 'kuro'].forEach((wid) => {
+      [state.smithPlan[wid], state.smithNext[wid] && state.smithNext[wid].alloc].forEach((a) => {
+        if (!a) return;
+        lordTiers.forEach((id) => { if (a[id]) { planned += a[id]; delete a[id]; } });
+      });
+      const total = planUsed(state.smithPlan[wid]);
+      if ((state.smithProg[wid] || 0) > total) state.smithProg[wid] = total;
+    });
+    let pooled = 0;
+    state.pool.forEach((l) => { if (lordTiers.includes(l.tier)) { pooled += l.n; l.tier = D.SMITH.lordLeftover; } });
+    if (!planned && !pooled) return false;
+    openPlan(state, '領主の品が終わった');
+    addLog(state, 'work', '領主の品の話が終わったので、計画から' + tierDef(lordTiers[0]).name + 'を外した' + (pooled ? '。倉の' + tierDef(lordTiers[0]).name + ' ' + pooled + 'は' + tierDef(D.SMITH.lordLeftover).name + 'として使う' : '') + '。計画を見直せる');
+    return true;
+  }
   function planTouched(state) { state.planTouched = state.turn; }
   function nextPlanTurn(state) {
     let start = 1;
@@ -1207,7 +1231,11 @@
       if (!t) return '段階を選んで';
       if (!n) continue;
       if (t.joint) return t.name + 'は二人がかりで貯める';
-      if (!tierOpen(state, t, wid)) return t.name + 'はまだ使えない';
+      // 閉じた段階(領主の品が終わった後の高など)は、増やす時だけ止める。残っている分は黙って外す(外さないと計画を直せなくなる)
+      if (!tierOpen(state, t, wid)) {
+        if (n > (planDraft(state, wid).alloc[id] || 0)) return t.name + 'はまだ使えない';
+        continue;
+      }
       clean[id] = n;
     }
     if (planUsed(clean) > planCap(state, w)) return w.name + 'の計画の1回りは' + planCap(state, w) + 'ポイントまで(2週で打てる分)';
@@ -1226,6 +1254,22 @@
   }
   function bothSmithing(state) {
     return ['master', 'kuro'].every((id) => { const p = state.plans[id]; return p && p.action === 'smith' && !p.resting; });
+  }
+
+  // 来週の鍛冶で倉があふれそうか(作者「倉は溢れるまえに一言欲しいかな」12/31)。鍛冶の役割の人が今のまま打った見込み(仮)
+  function poolSoon(state) {
+    let est = 0;
+    if (state.smithPlan.joint && bothSmithing(state)) est = state.workers.filter((w) => w.id === 'master' || w.id === 'kuro').reduce((a, w) => a + smithPoints(state, w), 0);
+    else state.workers.forEach((w) => { const p = state.plans[w.id]; if (p && p.action === 'smith' && !p.resting && planUsed(state.smithPlan[w.id])) est += smithPoints(state, w); });
+    return { est, now: poolValue(state), cap: D.SMITH.poolCap, over: est > 0 && poolValue(state) + est > D.SMITH.poolCap };
+  }
+  function warnPool(state) {
+    const p = poolSoon(state);
+    if (p.over && !state.poolNear) {
+      state.poolWarnAt = state.turn;
+      addLog(state, 'event', 'クロ: ……倉、来週あふれる(いま' + p.now + '/' + p.cap + '、来週の見込み+' + p.est + ')。今のうちに作るか、鍛冶を休ませて');
+    }
+    state.poolNear = p.over;
   }
 
   // ---- 貯めたポイント(誰がいつ貯めたか付き。古いものから使う) ----
@@ -1655,6 +1699,28 @@
     addLog(state, 'event', '依頼を受けた(' + def.who + '): 「' + def.text + '」' + days + 'ターン以内、' + offer.reward + '銀貨');
     return null;
   }
+  // クロに任せても倉に残す分(段階ごと)
+  function keepOf(state, tierId) { return Math.max(0, Math.floor(((state.kuroKeep || {})[tierId]) || 0)); }
+  function setKuroKeep(state, tierId, n) {
+    const t = tierDef(tierId);
+    if (!t || t.joint) return '段階を選んで';
+    if (!state.kuroKeep) state.kuroKeep = {};
+    state.kuroKeep[tierId] = Math.max(0, Math.floor(Number(n) || 0));
+    return null;
+  }
+  // takePoints と同じ順に取った後も、どの段階も残す分を下回らないか
+  function keepAfterTake(state, tierId, n) {
+    let left = n;
+    for (const t of usableTiers(tierId, false)) {
+      const have = poolCount(state, t);
+      const take = Math.min(left, have);
+      if (have - take < keepOf(state, t)) return false;
+      left -= take;
+      if (!left) return true;
+    }
+    return left <= 0;
+  }
+
   // クロに任せる: 掲示板から、貯まったポイントで作れて報酬の良い依頼を受けて、そのポイントで作って納める。
   // 足りない素材は割高で買ってくる(作者「要望に合わせてお任せで作ってくれる」)
   function kuroPick(state) {
@@ -1662,7 +1728,8 @@
     const need = {}; // 受けている依頼に、まだ要るポイント
     const want = (id) => { const o = requestOrder(state, id); const t = tierDef(o.tier); need[t.id] = (need[t.id] || 0) + o.count; };
     state.requests.forEach((r) => want(r.id));
-    const spare = (tierId) => pointsAvail(state, tierId, false) - usableTiers(tierId, false).reduce((a, t) => a + (need[t] || 0), 0);
+    // 残す分(kuroKeep)には手を付けない
+    const spare = (tierId) => usableTiers(tierId, false).reduce((a, t) => a + Math.max(0, poolCount(state, t) - keepOf(state, t)) - (need[t] || 0), 0);
     while (state.requests.length < D.REQUEST_BOARD.limit) {
       const ok = (state.offers || []).filter((o) => {
         const def = requestDef(o.id);
@@ -1679,6 +1746,7 @@
     state.requests.slice().forEach((r) => {
       const o = requestOrder(state, r.id);
       if (o.count > 0 && makeOrderCheck(state, Object.assign({}, o, { buyRate: D.SMITH.autoBuyRate })).error) return;
+      if (o.count > 0 && !keepAfterTake(state, o.tier, o.count + (o.extra || 0) * o.count)) return;
       makeForRequest(state, r.id, { by: 'kuro', buyRate: D.SMITH.autoBuyRate });
     });
     return picked;
@@ -1764,6 +1832,7 @@
       state.rep.outer = clamp(state.rep.outer + 2);
       addLog(state, 'event', '領主: 「期限より早いな。報奨だ」' + D.LORD_ORDER.reward + '銀貨。給料が' + (D.ECONOMY.salary + D.LORD_ORDER.salaryUp) + '銀貨に上がった。良い品' + lord.extra + '点で信頼がさらに上がった');
     }
+    if (done) closeLordTiers(state);
     return { count, done };
   }
 
@@ -2008,9 +2077,11 @@
     }
 
     if (state.planOpen && state.planTouched === state.turn) { state.planOpen = false; state.planWhy = null; }
+    closeLordTiers(state);
     checkUnlocks(state);
     recordWeek(state);
     state.turn++;
+    warnPool(state);
     state.soldThisTurn = 0;
     const se = seasonOf(state.turn);
     if (se.index === 1) { openPlan(state, se.name + 'になった'); addLog(state, 'event', se.name + 'になった。鍛冶の計画を見直せる'); }
@@ -2149,7 +2220,13 @@
       return;
     }
     role.progress = (role.progress || 0) + (count || 0);
-    if (role.action === 'rest') { if (w.mood >= 100 && !role.fallback) endRole(state, w, '体力が満ちた'); return; }
+    if (role.action === 'rest') {
+      // 旅行は1回(1週)で帰る(作者「旅行は一回で止まるべきだと考えてるよー」12/31)
+      const v = role.place && D.VACATIONS[role.place];
+      if (v && v.trip) { endRole(state, w, '旅行から帰った'); return; }
+      if (w.mood >= 100 && !role.fallback) endRole(state, w, '体力が満ちた');
+      return;
+    }
     if (role.until === 'tired' && w.mood <= 20) endRole(state, w, '体力が20になった');
     else if (/^count\d+$/.test(role.until || '') && role.progress >= Number(role.until.slice(5))) endRole(state, w, role.until.slice(5) + (role.action === 'research' ? 'つ分かった' : 'つ作った'));
     else if (role.until === 'cycle' && hasNext) endRole(state, w, '今の仕事を片づけた');
@@ -2276,7 +2353,7 @@
     installFurnace, postBoard, endTurn, rand, furnaceBonus, furnaceBonusOf,
     migrate, questPieces, knows, setRoute, hearRumor, recipeMissing, routeReady, deliverQuest, boardJobs, furnaceQuality,
     lotName, lotScore, lotKey, lotTags, toggleFavorite, isFavorite, recommendLots, previewMaterials, preferWorkshop, studyInfo, studyProgress, pieceName, pieceLevel, setNotForSale, sellSurplus, autoUsable, reservedFor,
-    takeMaterial, addLot, autoTown, setSetting, ROLE_UNTIL, setNext, planLabel,
+    takeMaterial, addLot, autoTown, setSetting, setKuroKeep, keepOf, poolSoon, closeLordTiers, ROLE_UNTIL, setNext, planLabel,
     nameTraits, hiddenTraits, salaryOf, buyShopFurnace,
     recordWeek, historyCsv, report, FLOWS, openPlan, partyOf, partyName, askGuildStudy, naturalStudy,
     checkUnlocks, checkJoins, nameTraits, traitRarity, traitLvOf, isUnlocked, choiceDef, cardDef, placeOpen, gatherLv, gatherOne, canChoose, resolveChoice,
