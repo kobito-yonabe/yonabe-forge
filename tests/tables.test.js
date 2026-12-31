@@ -75,3 +75,10 @@ test('表の中身がコードの決まりと合う(段階・ランク・休み�
   ['ECONOMY', 'SMITH', 'GATHER', 'HOME', 'REQUEST_BOARD', 'RESEARCH'].forEach((g) => assert.strictEqual(typeof D[g], 'object', g));
   assert.deepStrictEqual(D.BAD_TRAITS, ['brittle', 'drafty', 'hungry']);
 });
+
+test('index.html の js と css は、同じ ?v= で読む(古い js と新しい js が混ざらないように)', () => {
+  const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'index.html'), 'utf8');
+  const vs = [...html.matchAll(/(?:src|href)="[\w.]+\.(?:js|css)\?v=([\w-]+)"/g)].map((m) => m[1]);
+  assert.strictEqual(vs.length, 7, 'js 6つと css 1つ');
+  assert.strictEqual(new Set(vs).size, 1);
+});
