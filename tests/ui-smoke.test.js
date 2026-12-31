@@ -367,14 +367,15 @@ test('休みの行き先を選べて、カードは絵の枠と文の枠で出�
   u.store['kobo-game-proto-v5'] = JSON.stringify(s);
   const v = boot(u.store);
   assert.match(v.app.innerHTML, /<h3>群れのクロの海<\/h3>/);
+  // ねいろの絵が入った(start #304)。カードの image に名前を書くだけで差し替わる
+  assert.match(v.app.innerHTML, /<img src="art\/sea-kuro-crowd.png" alt="群れのクロの海">/);
+  assert.match(v.app.innerHTML, /貝殻をもらう/);
+  // 絵が無いカードは、仮の絵で出る
+  v.ctx.KoboData.EVENT_CARDS[0].art.image = null;
+  v.click({ act: 'tab', tab: 'workshop' });
   assert.match(v.app.innerHTML, /絵の枠「sea-kuro-crowd」\(仮の絵\)/);
   assert.strictEqual((v.app.innerHTML.match(/class="fig kuro"/g) || []).length >= 7, true, '仮の絵はクロを7人並べる');
-  assert.match(v.app.innerHTML, /貝殻をもらう/);
-  // 絵が届いたら、カードの image に名前を書くだけで差し替わる
   v.ctx.KoboData.EVENT_CARDS[0].art.image = 'art/sea-kuro-crowd.png';
-  v.click({ act: 'tab', tab: 'workshop' });
-  assert.match(v.app.innerHTML, /<img src="art\/sea-kuro-crowd.png" alt="群れのクロの海">/);
-  v.ctx.KoboData.EVENT_CARDS[0].art.image = null;
   assert.ok(G);
 });
 
